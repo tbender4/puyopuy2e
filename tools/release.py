@@ -122,7 +122,7 @@ def release_notes(repo=None, tag=None, prev_tag='', commits=(), updated=()):
     snd_name, snd_crc = romset.SOUND
     lines += [
         f'| Arcade (`puyopuy2.zip`) | `{snd_name}` (unchanged) | 524,288 | `{snd_crc:08x}` |',
-        f'| Saturn | `{make_puyopuy2e_saturn.ORIG_NAME}` (Track 2 unchanged) | {make_puyopuy2e_saturn.ORIG_SIZE:,} '
+        f'| Saturn | `{make_puyopuy2e_saturn.ORIG_NAME}` | {make_puyopuy2e_saturn.ORIG_SIZE:,} '
         f'| `{make_puyopuy2e_saturn.ORIG_CRC:08x}` |',
         '',
         '### Auto-patcher',
@@ -131,18 +131,20 @@ def release_notes(repo=None, tag=None, prev_tag='', commits=(), updated=()):
         '```powershell',
         r'powershell -ExecutionPolicy Bypass -File .\patch.ps1 <base_rom> <patch.ips, arcade-ips.zip or saturn .bps>',
         '```',
-        'Add `-Mame` for upstream MAME (`epr-*` filenames).',
+        'Arcade: add `-Mame` for upstream MAME (`epr-*` filenames).',
         '',
         '#### Linux / macOS',
         '```sh',
         './patch.sh <base_rom> <patch.ips, arcade-ips.zip or saturn .bps>',
         '```',
-        'Add `--mame` for upstream MAME (`epr-*` filenames).',
+        'Arcade: add `--mame` for upstream MAME (`epr-*` filenames).',
         '',
-        'Saturn: pass Track 1; the patcher writes the English Track 1 and a `.cue` that uses the original Track 2 (keep it in the same folder).',
+        'Saturn: pass Track 1 only. Keep the original Track 2 in the same folder; the patcher writes a new `.cue`.',
         '',
-        '### GUI patcher',
-        'Patch in the browser with [RomPatcher.js](https://www.marcrobledo.com/RomPatcher.js/) (see `README.txt` inside the arcade zip for manual steps).',
+        '### Manual patching',
+        'Patch for your platform with an IPS/BPS patcher such as [RomPatcher.js](https://www.marcrobledo.com/RomPatcher.js/).',
+        '',
+        'Arcade: see `README.txt` inside the zip file for additional steps.',
     ]
     return '\n'.join(lines)
 

@@ -137,7 +137,7 @@ def test_git_changelog():
         assert '### Base ROMs required\n\n| Platform |' in notes
         assert '### Auto-patcher' in notes and '#### Windows (PowerShell)' in notes and '#### Linux / macOS' in notes
         assert '| Saturn | `PUYO_PUYO_TSU____ (Track 1).bin`' in notes and 'saturn .bps' in notes
-        assert '### GUI patcher' in notes and 'RomPatcher.js' in notes and 'Lunar IPS' not in notes
+        assert '### Manual patching' in notes and 'RomPatcher.js' in notes and 'Lunar IPS' not in notes
         assert 'https://github.com/me/repo/compare/r20261124-0000001...r20261124-0000002' in notes
     print('PASS git_changelog + release notes')
 
