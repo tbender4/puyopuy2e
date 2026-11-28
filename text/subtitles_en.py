@@ -137,7 +137,7 @@ SUBTITLES = {
         (1228, 1303, (95, 117), 'And?'),  # Arle: それで?
         (1283, 1514, (223, 115), "What? My good looks don't work on you?!", "What? My good looks\ndon't work on you?!"),  # opponent: なに、私の美形アタックが効かないというのか
         (1496, 1662, (95, 117), 'Well, looks like that...'),  # Arle: だって、その程度なら
-        (1684, 1874, (95, 117), "I'm used to them from Satan and Shezo.", "I'm used to them\nfrom Satan and Shezo."),  # Arle: サタンやシェゾで見慣れてるもん
+        (1684, 1874, (95, 117), "I'm used to them from Satan and Schezo.", "I'm used to them\nfrom Satan and Schezo."),  # Arle: サタンやシェゾで見慣れてるもん
         (1856, 2105, (223, 115), 'Tch... then be charmed by Puyo Puyo instead!', 'Tch... then be charmed\nby Puyo Puyo instead!'),  # opponent: くっ、それではぷよぷよのトリコになるがいい
     ],
     30: [  # INKYU_T.AIF
@@ -456,7 +456,7 @@ SUBTITLES = {
     ],
     96: [  # SASOR_N.AIF
         (286, 432, (223, 114), 'Well, well, you made it this far.', 'Well, well,\nyou made it this far.'),  # opponent: よー、ここまで来られましたな。
-        (449, 674, (95, 117), "You're... Sasoriman, right?"),  # Arle: 君は確か、サソリマンだっけ?
+        (449, 674, (95, 117), "You're... Sasori Man, right?"),  # Arle: 君は確か、サソリマンだっけ?
         (692, 896, (223, 114), 'Oh, you remembered me? How nice!', 'Oh, you remembered me?\nHow nice!'),  # opponent: いやー、覚えておいてくれたんですか。うれしいな。
         (979, 1267, (223, 114), "Sorry to trouble you when you're tired,\nbut you'll have to fight me."),  # opponent: さて、お疲れのところ恐縮ですけど、わてと戦ってもらいます。
         (1290, 1457, (223, 114), 'Here I go!'),  # opponent: ほな、行きまっせー。
@@ -500,7 +500,7 @@ SUBTITLES = {
     104: [  # SHEZO_N.AIF
         (359, 464, (231, 116), "Heh heh... I've been waiting for you.", "Heh heh...\nI've been waiting for you."),  # opponent: フフ…待っていたぞ
         (479, 565, (95, 117), 'Y-you again?!'),  # Arle: ま、また来た…
-        (567, 895, (231, 116), 'Coming all this way for me,\nthe great Shezo Wegey...'),  # opponent: このシェゾ・ウィグィ様のために、ここまでやってくるとは、
+        (567, 895, (231, 116), 'Coming all this way for me,\nthe great Schezo Wegey...'),  # opponent: このシェゾ・ウィグィ様のために、ここまでやってくるとは、
         (943, 1077, (231, 116), 'How adorable.'),  # opponent: かわいい奴よ。
         (1089, 1222, (95, 117), "Aren't you getting the wrong idea?", "Aren't you getting\nthe wrong idea?"),  # Arle: 何か勘違いしてるんじゃない?
         (1241, 1431, (231, 116), 'Come now, no need to be shy.'),  # opponent: やれやれ、照れることはないぞ。
@@ -558,7 +558,7 @@ SUBTITLES = {
         (764, 871, (223, 117), 'You can come in~'),  # opponent: 入ってもいいわよー。
         (859, 1016, (95, 117), 'Really? Yay!'),  # Arle: ほんとー?わーい!
         (1129, 1360, (95, 117), 'Ahh, this feels great.'),  # Arle: はぁ、いい気分。
-        (1342, 1646, (223, 117), "You know, I'm your second opponent, Scylla.", "You know, I'm your second\nopponent, Scylla."),  # opponent: あのね、私が二番手のスキュラなんだよ。
+        (1342, 1646, (223, 117), "You know, I'm your second opponent, Skylla.", "You know, I'm your second\nopponent, Skylla."),  # opponent: あのね、私が二番手のスキュラなんだよ。
         (1649, 1774, (95, 117), 'Nice to meet you~'),  # Arle: よろしくー。
         (1772, 1934, (223, 117), "Let's soak for a while, then battle.", "Let's soak for a while,\nthen battle."),  # opponent: ゆっくり入ってから、勝負しようね。
         (1946, 2021, (95, 117), 'Okay.'),  # Arle: うん。

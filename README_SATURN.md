@@ -74,7 +74,7 @@ default output `dist/saturn/`.
 #### Cutscenes
 The Saturn version has extensive "Manzi Demos" in both Normal and Tsuu modes. All 74 demos now have timed subtitles with English sprites. Notably:
 - Nomi's signs
-- Shezo's ヘンタイ / タイヘン signs keep the Japanese (the swap is the joke) with `PERVERT` / `TERRIBLE` above them
+- Schezo's ヘンタイ / タイヘン signs keep the Japanese (the swap is the joke) with `PERVERT` / `TERRIBLE` above them
 - Small signs and sound effects keep the Japanese along with an English subtext
 
 `STORY DEMO` on OPTIONS page 2 has updated configuration options: 
