@@ -189,12 +189,12 @@ Output, the files of `puyopuy2e.zip` (by `--logo` mode):
 
 | `--logo` | File | Size | CRC32 | SHA1 | From |
 |---|---|---|---|---|---|
-| `no-red-puyos` (default) | pp2e-17241.ic32 | 524288 | 18181319 | 570d9afd404833eef00262f7b21ed56911d37101 | epr-17241.ic32, changed |
-| `no-red-puyos` (default) | pp2e-17240.ic31 | 524288 | bc513537 | 5d44c6c6d9e12486feb4a5e76456601045780ecc | epr-17240.ic31, changed |
-| `with-red-puyos` | pp2e-17241.ic32 | 524288 | b017273f | 05052339db1b57ac2a680cf1fafc7c1fb601a7b6 | epr-17241.ic32, changed |
-| `with-red-puyos` | pp2e-17240.ic31 | 524288 | a250d10c | 89d2633b5d2b07c20b33aa4e64406402c821e28d | epr-17240.ic31, changed |
-| `original` | pp2e-17241.ic32 | 524288 | 2241d6e1 | 7d8d25b689aff82355cf5d5acca103acd5444bef | epr-17241.ic32, changed |
-| `original` | pp2e-17240.ic31 | 524288 | cecf7e06 | 04f9d92866b009c439d861c06bf7d0d109a3c7bc | epr-17240.ic31, changed |
+| `no-red-puyos` (default) | pp2e-17241.ic32 | 524288 | 82feb651 | fc8a40ac318e83611dd0e791651f60c74fc8ecb2 | epr-17241.ic32, changed |
+| `no-red-puyos` (default) | pp2e-17240.ic31 | 524288 | 95cef7fc | 1e334034f62cef90d6f388fd76bbb0ac7136a276 | epr-17240.ic31, changed |
+| `with-red-puyos` | pp2e-17241.ic32 | 524288 | 3b5c3431 | 546fbc40e370f5819050bcfddc6665e047c556ae | epr-17241.ic32, changed |
+| `with-red-puyos` | pp2e-17240.ic31 | 524288 | f5b60e6a | 336c8eb9d533eed7464c9ba7f5fb930156ed21d4 | epr-17240.ic31, changed |
+| `original` | pp2e-17241.ic32 | 524288 | 3b5ae4f0 | 5e2da360c5971783887cc5910574488d05915afb | epr-17241.ic32, changed |
+| `original` | pp2e-17240.ic31 | 524288 | 86e362ee | 1f79b45904a85dd7117530ec7ea358be241a5d26 | epr-17240.ic31, changed |
 | all | epr-17239.ic4 | 524288 | 020ff6ef | 6095b8277b47a6fd7a9721f15a70ae5bf6be9b1a | copied |
 
 The two 16-bit EPROM checksums at `0x1f8`/`0x1fa` are recalculated for each build so the
@@ -222,6 +222,7 @@ are the big lettering. Only the Python 3 standard library is used.
 | `font/title_font.py` | the capitals of the tutorial titles and small labels |
 | `tools/titles.py` | the tutorial page titles |
 | `tools/labels.py` | the other screens' graphics and the service menu words |
+| `tools/menu_credits.py` | the credits on the TEST SYSTEM page (and the Mega Drive GAME OPTION and Saturn OPTION pages) |
 | `tools/logo.py` | the title logo |
 | `tools/linkmsg.py` | the join-in and link messages |
 | `tools/levels.py` | the level select labels |
@@ -242,7 +243,10 @@ Technical notes on the game: [docs/notes.md](docs/notes.md).
   [MobyGames](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/) credits them,
   cross-checked with the [raido.moe](http://raido.moe/staff/md/md_puyo_puyo_2.html) staff
   pages and [VGMdb](https://vgmdb.net/product/13206).
-- Text font: [Spleen](https://github.com/fcambus/spleen) 8x16 by Frederic Cambus, BSD
+- Mega Drive and Saturn ports: thomasbender (tbender4).
+- Saturn skit subtitles: wording starts from Domino054's
+  [translated cutscene videos](https://youtu.be/aKZwf3sSVWM).
+- Text fonts: [Spleen](https://github.com/fcambus/spleen) 8x16 and 6x12 by Frederic Cambus, BSD
   2-clause license (`font/LICENSE-spleen`).
 - Title logo: the "Puyo Puyo" lettering is cut from `assets/puyopuyo_logo.jpg`
   (`logo_puyo.png`, in the colours of the original logo).

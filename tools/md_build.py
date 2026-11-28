@@ -12,7 +12,7 @@ ROOT = os.path.join(HERE, '..')
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'text'))
 sys.path.insert(0, os.path.join(ROOT, 'font'))
-import font, gfx, labels, levels, logo, md_credits, md_screens, script_en, text, titles
+import font, gfx, labels, levels, logo, lz, md_credits, md_screens, menu_credits, script_en, text, titles
 from build import jmp, patch_file
 
 # Bank 0x090000 (font offset must be a 16-bit offset in bank 0x090000; free 0xff from 0x993bf)
@@ -125,6 +125,24 @@ def build(prog, logo_mode=logo.DEFAULT_MODE):
     at = levels.apply(prog, streams, at, DATA_END, LEVEL_TABLE)
     at = md_screens.apply(prog, streams, at, DATA_END)
     at = md_credits.apply(prog, streams, at, DATA_END)
+    # GAME OPTION list (long at 0x2882). Bytes 0xc0-0xfd draw tiles 0x0c0-0x0fd, blank on the options
+    # pages: the menu font load list (list 3 of bank 0x080000) gets an entry loading the icons at tile 0x0f4
+    menu_lists = 0x080000
+    old = menu_lists | struct.unpack_from('>H', prog, menu_lists + 6)[0]
+    i = old
+    while prog[i] != 0xff:              # 6-byte entries until ffff
+        i += 6
+    packed = lz.compress(menu_credits.tiles())
+    size = i - old + 6 + 2 + len(packed)
+    new = gfx.free_space(prog, menu_lists, size + 1, [])
+    assert new is not None, 'menu font list: no room'
+    new += new & 1                      # the list is read by words
+    # same flags; destination relative to the font's VRAM 0xa000 (16-bit, wraps)
+    entry = struct.pack('>BBHH', 0xc0, 0, (0xf4 * gfx.TILE - 0xa000) & 0xffff, (new + size - len(packed)) & 0xffff)
+    prog[new:new + size] = prog[old:i] + entry + b'\xff\xff' + packed
+    prog[old:i + 2] = b'\xff' * (i + 2 - old)
+    struct.pack_into('>H', prog, menu_lists + 6, new & 0xffff)
+    at = menu_credits.apply(prog, 0x2882, 0xf4, b'1', at, DATA_END, row=24)   # beside the help lines
     print('MD extra data total: %d bytes (ends at 0x%06x)' % (at - DATA_AT, at))
     streams.write()
     update_md_checksum(prog)

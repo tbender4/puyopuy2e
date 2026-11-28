@@ -52,18 +52,24 @@ next to the input.
 
 ### Shared with the arcade and Saturn versions
 - title logo
-- the 58 character profiles and the 12 attract tutorial pages
+- the 12 attract tutorial pages
 - gameplay HUD
-- the tower and the continue screen
+- the tower, the win and continue screens
 - level select
 - Act Against AIDS
 
-### Mega Drive only
-- Mode select
-- Pause and the 2P join-in banner
+### Shared with the arcade version
+- the 58 character profiles
+
+### Shared with the Saturn version
+- mode select and pause
 - 2P rule select and its rule descriptions
 - Rule Editor
-- Game options and the ending record
+- game options
+
+### Mega Drive only
+- The 2P join-in banner
+- The ending record
 - The ending staff roll
   - credits sourced from [MobyGames](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/genesis/)
 

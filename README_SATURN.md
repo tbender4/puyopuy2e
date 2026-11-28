@@ -47,7 +47,7 @@ python3 make_puyopuy2e_saturn.py ["PUYO_PUYO_TSU____ (Track 1).bin" | FOLDER] [O
 The default input is `saturn/` (the `.cue` and Track 2 must sit next to Track 1) and the
 default output `dist/saturn/`.
 
-### Logo Customization
+### Options
 - `--logo` picks the title logo as for the other versions (`no-red-puyos` default, `with-red-puyos`, `original`).
 - `--fast` overlays onto an existing output Track 1 instead of copying 606 MB.
 
@@ -57,31 +57,35 @@ default output `dist/saturn/`.
 - title logo
 - the 12 attract tutorial pages
 - gameplay HUD
-- the tower
-- 2P rule select
-- mode select
+- the tower, the win and continue screens
+- level select
+- Act Against AIDS
+
+### Shared with the Mega Drive version
+- mode select and pause
+- 2P rule select and its rule descriptions
+- Rule Editor
 - options romaji
 
 ### Saturn only
 - The 1P difficulty cards and their descriptions
 - Save file select, delete data, and the backup RAM and controller messages
-- Rule Editor
 - Tsuu mode character select
 - The sound test's two bonus video titles
 - The ending staff roll
   - credits sourced from [MobyGames](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/sega-saturn/)
 
-#### Cutscenes
-The Saturn version has extensive "Manzi Demos" in both Normal and Tsuu modes. All 74 demos now have timed subtitles with English sprites. Notably:
+#### Skits
+The Saturn version has extensive skits (MANZAI DEMO, now `STORY DEMO`) in both Normal and Tsuu modes. All 74 skits now have timed subtitles with English sprites. Notably:
 - Nomi's signs
 - Schezo's ヘンタイ / タイヘン signs keep the Japanese (the swap is the joke) with `PERVERT` / `TERRIBLE` above them
 - Small signs and sound effects keep the Japanese along with an English subtext
 
-`STORY DEMO` on OPTIONS page 2 has updated configuration options: 
-  - `SUBTITLES`: English subtitles appear at the bottom (default),
-  - `SPEAKER`: English subtitles appear next to whoever speaks
-  - `SIGNS ONLY`: only translated on-screen signs, no voice subtitles.
-  - `OFF`: no demos
+`STORY DEMO` on OPTION 2 has new values:
+  - `OFF`: no skits
+  - `SUBTITLES`: English subtitles at the bottom (default)
+  - `SPEAKER`: English subtitles next to whoever speaks
+  - `SIGNS ONLY`: only the translated on-screen signs, no voice subtitles
 
 #### Endings
 All endings are subtitled on the bottom like `SUBTITLES` mode.

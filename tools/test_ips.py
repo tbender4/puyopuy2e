@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Stdlib-only regression tests for tools/ips.py, tools/bps.py, make_ips.py, and tools/release.py."""
+"""Stdlib-only regression tests for tools/ips.py, tools/bps.py, make_ips.py, and tools/release.py.
+--no-saturn skips the Saturn BPS round-trip (the slow part)."""
 import contextlib, io, json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, zipfile
 from pathlib import Path
 
@@ -310,7 +311,7 @@ def test_rom_ips():
                     assert b'\r\n' not in z.read('patch.sh'), 'patch.sh must use LF line endings'
             print('PASS Arcade per-chip IPS bundles (3/3 logo modes)')
         sat_bin = os.path.join(ROOT, 'saturn', make_puyopuy2e_saturn.ORIG_NAME)
-        if os.path.exists(sat_bin):
+        if os.path.exists(sat_bin) and '--no-saturn' not in sys.argv:   # the slow part; skip it when Saturn is untouched
             arts = make_ips.build_saturn_bps(sat_bin, td, [logo.DEFAULT_MODE])   # one mode: 606 MB each
             assert len(arts) == 1
             print('PASS Saturn Track 1 BPS round-trip (default logo mode)')

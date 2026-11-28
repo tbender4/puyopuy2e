@@ -287,7 +287,7 @@ HPUYODT_SCREENS = (
     ]),
     # Sound Test bonus video titles (ZUTTO.CPK / SYA.CPK)
     (51, 52, 22, 5, None, [(0, 0, 22, 5)], [
-        (1, 0, 'ZUTTO SOBA NI IRU YO'),
+        (1, 0, 'ALWAYS BY YOUR SIDE'),         # ずっとそばにいるよ, I'll always be by your side
         (1, 3, 'BURNING FIRE DANCE'),
     ]),
     # Rule Number selector bar (preserves digits 1..9 on rows 4..5!)

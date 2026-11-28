@@ -100,6 +100,12 @@ pointer. The glyphs are redrawn from the outlined English lines, cut into 16x16 
 The service menu is in romaji; the words still in Japanese (SOUSAI, RULE HENKA, RANNYU)
 and MAX RENSA in the ending's playing record are replaced in place, same lengths.
 
+Its pages are string lists (TEST SYSTEM: the long at `0x2b2c`) drawn by `0x13e0`: a VRAM offset
+word (0x80 per row), `^d` for palette line d, bytes 0x80-0xbf as tiles 0x500 + (n & 0x3f) and
+0xc0-0xfd as tiles 0x0c0-0x0fd, `fe` for the next string (on a word), `ff` to end; the cursor rows
+are a separate table. The build copies the TEST SYSTEM list with three credit lines; their icons
+are tiles 0x518-0x51a, appended to the colour bar stream `0x8cab7` that the menu loads at tile 0x500.
+
 ## Rivals
 
 The rival of a stage is chosen at `0x4aac`: `0xffa101` (copied to `0xffa05d`) gets an

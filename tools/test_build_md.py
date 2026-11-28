@@ -22,7 +22,7 @@ if not os.path.exists(ROM):
     raise SystemExit('put %s in the repo root to run this test' % make_puyopuy2e_md.ORIG_NAME)
 orig = make_puyopuy2e_md.read_rom(ROM)
 
-EXPECTED = {'original': 0x7ba1b329, 'no-red-puyos': 0x2854fece, 'with-red-puyos': 0x5b68a1cf}
+EXPECTED = {'original': 0xc9c84c6b, 'no-red-puyos': 0x54f5057a, 'with-red-puyos': 0x2434870e}
 for mode in logo.MODES:
     out = bytes(md_build.build(orig, mode))
     assert len(out) == len(orig)

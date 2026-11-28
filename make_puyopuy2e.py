@@ -13,9 +13,9 @@ import romset, build, logo
 OUT_NAMES = ('pp2e-17241.ic32', 'pp2e-17240.ic31')
 # expected (even, odd) program CRCs for each --logo mode
 EXPECTED = {
-    'no-red-puyos':   (0x18181319, 0xbc513537),
-    'with-red-puyos': (0xb017273f, 0xa250d10c),
-    'original':       (0x2241d6e1, 0xcecf7e06),
+    'no-red-puyos':   (0x82feb651, 0x95cef7fc),
+    'with-red-puyos': (0x3b5c3431, 0xf5b60e6a),
+    'original':       (0x3b5ae4f0, 0x86e362ee),
 }
 
 
