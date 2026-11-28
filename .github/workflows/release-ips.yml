@@ -35,10 +35,19 @@ jobs:
     if: vars.ROM_DIR != ''
     runs-on: [self-hosted, linux]
     timeout-minutes: 10
+    env:
+      TOPLINE: ${{ github.event.head_commit.message }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Notify Discord (build started)
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python3 tools/discord_notify.py start "build started"
 
       - name: Run IPS unit tests
         run: python3 tools/test_ips.py
@@ -54,6 +63,22 @@ jobs:
           fi
           rm -rf dist
           python3 make_ips.py --roms-dir "$ROM_DIR" --out dist
+
+      - name: Notify Discord (build status)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          STATUS: ${{ job.status }}
+        run: python3 tools/discord_notify.py "$STATUS" "build $STATUS"
+
+      - name: Notify Discord (publish started)
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python3 tools/discord_notify.py start "publish started"
 
       - name: Publish GitHub Release
         id: publish
@@ -83,40 +108,22 @@ jobs:
             --target "$GITHUB_SHA" \
             "$@"
 
-      - name: Notify Discord
-        if: always()
+      - name: Notify Discord (publish status)
+        if: always() && steps.publish.outcome != 'skipped'
         continue-on-error: true
+        timeout-minutes: 1
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          STATUS: ${{ job.status }}
-          TOPLINE: ${{ github.event.head_commit.message }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.publish.outcome }}
+          INPUT_DRAFT: ${{ inputs.draft }}
           RELEASE_URL: ${{ steps.publish.outputs.url }}
           RELEASE_TITLE: ${{ steps.publish.outputs.title }}
         run: |
-          [ -n "$DISCORD_WEBHOOK_URL" ] || exit 0
-          python3 - <<'EOF'
-          import json, os, urllib.error, urllib.request
-          e = os.environ
-          status, url = e['STATUS'], e['RELEASE_URL']
-          lines = [(e['TOPLINE'] or 'Manual run').splitlines()[0]]
-          if status == 'success' and not url:
-              lines.append('Nothing new to publish.')
-          lines.append(f"[Run log]({e['RUN_URL']})")
-          embed = {
-              'title': e['RELEASE_TITLE'] if url else f'Release build {status}',
-              'url': url or e['RUN_URL'],
-              'description': '\n'.join(lines),
-              'color': {'success': 0x2ECC71, 'failure': 0xE74C3C}.get(status, 0x95A5A6),
-          }
-          hook = e['DISCORD_WEBHOOK_URL']
-          # wait=true: without it Discord answers 204 even when it drops the message
-          req = urllib.request.Request(hook + ('&' if '?' in hook else '?') + 'wait=true',
-                                       json.dumps({'embeds': [embed]}).encode(),
-                                       {'Content-Type': 'application/json',
-                                        'User-Agent': f"DiscordBot ({e['GITHUB_SERVER_URL']}/{e['GITHUB_REPOSITORY']}, 1)"})
-          try:
-              urllib.request.urlopen(req, timeout=10)
-          except urllib.error.HTTPError as err:
-              raise SystemExit(f'Discord HTTP {err.code}: {err.read().decode("utf-8", "replace")}')
-          EOF
+          if [ "$OUTCOME" != success ]; then
+            python3 tools/discord_notify.py "$OUTCOME" "publish $OUTCOME"
+          elif [ -n "$RELEASE_URL" ]; then
+            [ "$INPUT_DRAFT" = true ] && verb=draft || verb=published
+            python3 tools/discord_notify.py success "$verb $RELEASE_TITLE" "$RELEASE_URL"
+          else
+            python3 tools/discord_notify.py success "nothing new to publish"
+          fi
