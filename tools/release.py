@@ -250,6 +250,9 @@ def main():
     except (urllib.error.URLError, TimeoutError) as e:
         raise SystemExit(f'GitHub request failed: {e}')
     print('release URL:', url)
+    if os.environ.get('GITHUB_OUTPUT'):     # for the workflow's Discord notification
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+            f.write(f'url={url}\ntitle={title}\n')
 
 
 if __name__ == '__main__':

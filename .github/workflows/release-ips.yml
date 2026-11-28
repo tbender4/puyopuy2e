@@ -56,6 +56,7 @@ jobs:
           python3 make_ips.py --roms-dir "$ROM_DIR" --out dist
 
       - name: Publish GitHub Release
+        id: publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.tag }}
@@ -81,3 +82,41 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             "$@"
+
+      - name: Notify Discord
+        if: always()
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          STATUS: ${{ job.status }}
+          TOPLINE: ${{ github.event.head_commit.message }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RELEASE_URL: ${{ steps.publish.outputs.url }}
+          RELEASE_TITLE: ${{ steps.publish.outputs.title }}
+        run: |
+          [ -n "$DISCORD_WEBHOOK_URL" ] || exit 0
+          python3 - <<'EOF'
+          import json, os, urllib.error, urllib.request
+          e = os.environ
+          status, url = e['STATUS'], e['RELEASE_URL']
+          lines = [(e['TOPLINE'] or 'Manual run').splitlines()[0]]
+          if status == 'success' and not url:
+              lines.append('Nothing new to publish.')
+          lines.append(f"[Run log]({e['RUN_URL']})")
+          embed = {
+              'title': e['RELEASE_TITLE'] if url else f'Release build {status}',
+              'url': url or e['RUN_URL'],
+              'description': '\n'.join(lines),
+              'color': {'success': 0x2ECC71, 'failure': 0xE74C3C}.get(status, 0x95A5A6),
+          }
+          hook = e['DISCORD_WEBHOOK_URL']
+          # wait=true: without it Discord answers 204 even when it drops the message
+          req = urllib.request.Request(hook + ('&' if '?' in hook else '?') + 'wait=true',
+                                       json.dumps({'embeds': [embed]}).encode(),
+                                       {'Content-Type': 'application/json',
+                                        'User-Agent': f"DiscordBot ({e['GITHUB_SERVER_URL']}/{e['GITHUB_REPOSITORY']}, 1)"})
+          try:
+              urllib.request.urlopen(req, timeout=10)
+          except urllib.error.HTTPError as err:
+              raise SystemExit(f'Discord HTTP {err.code}: {err.read().decode("utf-8", "replace")}')
+          EOF
