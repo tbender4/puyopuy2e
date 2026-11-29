@@ -72,7 +72,7 @@ Hey dude! Help me out for a couple of :beers: or a :coffee:!<br/>
 | Entry screen: 参加者募集中, 参加, ひとりでぷよぷよ ... | PLAYERS WANTED!, JOIN!, 1P/2P PUYO PUYO (centred) |
 | Entry screen: 2Pのスタートボタンを押してね over the rabbit still waiting | PUSH 2P START! (and 1P) |
 | Tower: 相手をえらんでね, ここにいる (Nomi) | PICK YOUR RIVAL, I'M HERE (plus Nomi's blown-up I'M HERE! / YAY! / K.O. sprites) |
-| 乱入可能 sign, 連鎖 counter, 全消し | JOIN IN!, CHAIN, ALL CLEAR |
+| 乱入可能 sign, 連鎖 counter, 全消し, 全消し! in play | JOIN IN!, CHAIN, ALL CLEAR, ALL CLEAR! |
 | 相殺 in a four-player (linked) match | OFFSET |
 | ばたんきゅ～ over a knocked-out player's field, big and in the small fields of the score panel | K.O. |
 | Rule select screen | CHOOSE A RULE! and both rule lines |

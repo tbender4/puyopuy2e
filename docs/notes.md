@@ -72,6 +72,7 @@ is drawn), so a block of the map can be redrawn with the tiles only that block u
 | Tutorial, play | 乱入可能 | sprite tiles `0x900be` 0-15, tutorial tiles `0x91545` `0x14d`- |
 | Tutorial | 全消し | map `0x45503` at `0x270`, tiles `0x91545` |
 | Play | 連鎖 | tiles `0x83f2b` `0x78`-`0x7a` |
+| Play | 全消し! | sprites 3x3, 3x3, 4x3, stream `0x801aa` (30 tiles) |
 | Play, three or four players | ばたんきゅ～ | sprites, stream `0x869e7` (70 tiles, list at `0x1e57c`); small field: stream `0x85dc1` (3 x 6 tiles) |
 | Play, four players | 相殺 | 4x2 sprite, tiles `0x83f2b` `0x70`-`0x77` |
 | Tower | 相手を / えらんでね, ここにいる | tiles `0xc62d1`, `0xc8503` |

@@ -57,6 +57,7 @@ MD_STREAMS = {
     0x0869e7: 0x086a7f,     # K.O. big
     0x085dc1: 0x085dcd,     # K.O. small
     0x086f09: 0x086fa1,     # yay
+    0x0801aa: 0x0801b6,     # ALL CLEAR! in play
     levels.STREAM: 0x0863d1,  # level labels
 }
 
@@ -114,6 +115,7 @@ def build(prog, logo_mode=logo.DEFAULT_MODE):
     if logo_mode != 'original':  # streams.get() alone would recompress the stream
         logo.apply_wallpaper(streams.get(logo.WALLPAPER_TILES), 258, logo_mode)
     labels.apply_allclear(streams)
+    labels.apply_allclear_play(streams)
     labels.apply_chain(streams)
     labels.apply_knockout(streams)
     labels.apply_yay(prog, streams, YAY_LIST)

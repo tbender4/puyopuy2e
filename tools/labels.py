@@ -75,6 +75,7 @@ def apply(streams):
     apply_crossed(streams, img)
     put_tiles(streams.get(0x91545), img, [list(range(0x14d, 0x155)), list(range(0x155, 0x15d))])
     apply_allclear(streams)
+    apply_allclear_play(streams)
     apply_tower(streams)
     apply_gameover(streams)
     apply_here(streams)
@@ -387,6 +388,30 @@ def apply_allclear(streams, blank=0x1c):
                 break
     gfx.replace_block(streams.get(0x91545), streams.get(0x45503), 0x270, 12, 3, img,
                       row_stride=14, blank=blank)
+
+
+ALL_CLEAR_PLAY = "ALL CLEAR!"
+
+
+def apply_allclear_play(streams, widths=(3, 3, 4)):
+    # 全消し! over the field after an all clear: stream 0x801aa, 30 tiles, an 80 x 24 picture
+    # in sprites side by side, widths x 3 tiles each, column-major (Saturn splits it 4, 4, 2);
+    # dark orange (8), the foot of each stroke lighter (9), outlined in yellow (c), as the original
+    masks = [letter_mask(ch) for ch in ALL_CLEAR_PLAY]
+    rows = [sum(([0, 0] + m[y * 13 // 22] for m in masks), [])[2:] for y in range(22)]
+    w = len(rows[0])
+    if w + 2 > 80:
+        raise SystemExit('%s: %d pixels, room for 80' % (ALL_CLEAR_PLAY, w + 2))
+    img = [[0] * 80 for _ in range(24)]
+    for y, row in enumerate(rows):
+        for x, v in enumerate(row):
+            if v:
+                img[1 + y][(80 - w) // 2 + x] = 8 if y + 1 < 22 and rows[y + 1][x] else 9
+    img = ring(img, 0xc, {8, 9})
+    tiles, first, x0 = streams.get(0x801aa), 0, 0
+    for sw in widths:
+        put_tiles(tiles, [row[x0:x0 + 8 * sw] for row in img], sprite_order(first, sw, 3, 1))
+        first, x0 = first + 3 * sw, x0 + 8 * sw
 
 
 def apply_crossed(streams, plain):

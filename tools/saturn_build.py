@@ -42,6 +42,7 @@ LOGO_RED_ORIG_SPECS = [(3, 3)] * 3
 LOGO_RED_CROP_SPECS = [(3, 2), (1, 1), (1, 1), (1, 1)] * 3
 CHAIN_TAIL_SPECS = [(4, 2), (3, 1)]
 KO_BIG_SPECS = [(4, 4), (4, 4), (3, 4), (1, 2), (2, 3), (4, 3), (3, 2)]
+ALL_CLEAR_SPECS = [(4, 3), (4, 3), (2, 3)]
 YAY_HEAD_SPECS = [(4, 4), (4, 4), (4, 4), (4, 1), (4, 1), (4, 1)] + [(1, 1)] * 9
 NOMI_YAY_SPECS = [(4, 2), (2, 2)]
 
@@ -544,11 +545,13 @@ def build(src_bin, logo_mode=logo.DEFAULT_MODE):
     # 3. Direct-reuse VDP2 & hybrid chunks via _Streams shim
     g8_chain = banks['GFILE08.BIN']['chunks'][5]
     g8_ko_big = banks['GFILE08.BIN']['chunks'][14]
+    g8_allclear = banks['GFILE08.BIN']['chunks'][0]
     f3_idle, f3_win, f3_box = banks['FACE_G03.BIN']['chunks'][9:12]
 
     # Unswizzle read-modify-write VDP1 slices before handing to Arcade/MD helpers
     g8_chain[0xe00:0xf60] = saturn_arch.sprites_to_tiles(g8_chain[0xe00:0xf60], CHAIN_TAIL_SPECS)
     ko_big_tiles = bytearray(len(g8_ko_big))
+    allclear_tiles = saturn_arch.sprites_to_tiles(g8_allclear, ALL_CLEAR_SPECS)
 
     streams = _Streams({
         0x0900be: banks['GFILE09.BIN']['chunks'][0],      # Pause (raw)
@@ -558,6 +561,7 @@ def build(src_bin, logo_mode=logo.DEFAULT_MODE):
         0x0456fa: banks['DEMO_G06.BIN']['chunks'][9],     # Tutorial ASK map (VDP2)
         0x083f2b: g8_chain,                               # Chain + Offset (tail unswizzled)
         0x0869e7: ko_big_tiles,                           # KO Big (unswizzled)
+        0x0801aa: allclear_tiles,                         # ALL CLEAR! in play (unswizzled)
         0x085dc1: banks['GFILE08.BIN']['chunks'][9],      # KO Small (raw)
         0x0c62d1: banks['DEMO_G00.BIN']['chunks'][9],     # Tower PICK YOUR RIVAL (VDP2)
         0x0c8503: banks['DEMO_G00.BIN']['chunks'][11],    # Nomi Tower portrait (raw)
@@ -574,6 +578,7 @@ def build(src_bin, logo_mode=logo.DEFAULT_MODE):
     md_screens.apply_pause(streams)
     labels.apply_chain(streams)
     labels.apply_knockout(streams)
+    labels.apply_allclear_play(streams, widths=[w for w, _ in ALL_CLEAR_SPECS])
     labels.apply_tower(streams)
     labels.apply_here(streams)
     labels.apply_gameover(streams)
@@ -583,6 +588,7 @@ def build(src_bin, logo_mode=logo.DEFAULT_MODE):
     # Swizzle modified VDP1 slices back to Saturn linear 4bpp
     g8_chain[0xe00:0xf60] = saturn_arch.tiles_to_sprites(g8_chain[0xe00:0xf60], CHAIN_TAIL_SPECS)
     g8_ko_big[:] = saturn_arch.tiles_to_sprites(ko_big_tiles, KO_BIG_SPECS)
+    g8_allclear[:] = saturn_arch.tiles_to_sprites(allclear_tiles, ALL_CLEAR_SPECS)
     f3_idle[0:128] = saturn_arch.tiles_to_vdp1(f3_idle[0:128], 4, 1)
     f3_idle[0x0a * 32:0x1c * 32] = saturn_arch.tiles_to_sprites(f3_idle[0x0a * 32:0x1c * 32], [(4, 1), (2, 1)] * 3)
     f3_win[0:128] = saturn_arch.tiles_to_vdp1(f3_win[0:128], 4, 1)
