@@ -140,6 +140,8 @@ def test_git_changelog():
         assert '| Saturn | `PUYO_PUYO_TSU____ (Track 1).bin`' in notes and 'saturn .bps' in notes
         assert '### Manual patching' in notes and 'RomPatcher.js' in notes and 'Lunar IPS' not in notes
         assert 'https://github.com/me/repo/compare/r20261124-0000001...r20261124-0000002' in notes
+        assert '(https://github.com/me/repo/releases/download/r20261124-0000002/LICENSE-spleen.txt)' in notes
+        assert 'Copyright (c)' not in notes      # the notice ships as a file, not in the body
     print('PASS git_changelog + release notes')
 
 
@@ -309,6 +311,7 @@ def test_rom_ips():
                         'README.txt', 'epr-17240.ic31.ips', 'epr-17241.ic32.ips', 'patch.ps1', 'patch.sh'
                     ]
                     assert b'\r\n' not in z.read('patch.sh'), 'patch.sh must use LF line endings'
+                    assert b'Frederic Cambus' in z.read('README.txt')
             print('PASS Arcade per-chip IPS bundles (3/3 logo modes)')
         sat_bin = os.path.join(ROOT, 'saturn', make_puyopuy2e_saturn.ORIG_NAME)
         if os.path.exists(sat_bin) and '--no-saturn' not in sys.argv:   # the slow part; skip it when Saturn is untouched

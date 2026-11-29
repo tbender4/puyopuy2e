@@ -103,6 +103,9 @@ def git_changelog(cwd=ROOT):
 def release_notes(repo=None, tag=None, prev_tag='', commits=(), updated=()):
     """Format GitHub Release markdown from git commits and base ROM requirements."""
     lines = [f'**Updated:** {", ".join(updated)}', ''] if updated else []
+    spleen = f'`{make_ips.SPLEEN_FILE}`'
+    if repo and tag:
+        spleen = f'[{make_ips.SPLEEN_FILE}](https://github.com/{repo}/releases/download/{tag}/{make_ips.SPLEEN_FILE})'
     if commits:
         lines.append('### Changes')
         for subj in commits:
@@ -145,6 +148,9 @@ def release_notes(repo=None, tag=None, prev_tag='', commits=(), updated=()):
         'Patch for your platform with an IPS/BPS patcher such as [RomPatcher.js](https://www.marcrobledo.com/RomPatcher.js/).',
         '',
         'Arcade: see `README.txt` inside the zip file for additional steps.',
+        '',
+        '### License',
+        f'Text fonts: Spleen by Frederic Cambus, BSD 2-clause license ({spleen}).',
     ]
     return '\n'.join(lines)
 

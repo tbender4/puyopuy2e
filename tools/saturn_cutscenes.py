@@ -480,7 +480,7 @@ def _apply_zombie(ents):
 
 
 # Skit voice subtitles (text/subtitles_en.py). A skit has no text box, so each line is a sprite added
-# to the skit's set and shown by an actor spliced into the script (saturn/skit_script_notes.md).
+# to the skit's set and shown by an actor spliced into the script.
 # Lines that don't overlap in time share one actor (a lane), which moves to each line and shows a
 # blank sprite between them, so a skit needs only one or two actor slots. The STORY DEMO option
 # picks the placement at run time (saturn_build.skit_hook): SUBTITLES at the bottom, SPEAKER at the

@@ -23,6 +23,12 @@ def _mode_suffix(mode):
     return '' if mode == logo.DEFAULT_MODE else f'-{mode}'
 
 
+# the release patches hold Spleen glyphs: its BSD license asks for the notice in their documentation
+SPLEEN_NOTICE = ('Text fonts: Spleen by Frederic Cambus (https://github.com/fcambus/spleen):\n\n'
+                 + Path(HERE, 'font', 'LICENSE-spleen').read_text(encoding='utf-8'))
+SPLEEN_FILE = 'LICENSE-spleen.txt'     # shipped with every release (the MD and Saturn patches have no docs)
+
+
 def _arcade_readme(mode, even_crc, odd_crc):
     (ev_name, ev_crc), (od_name, od_crc) = romset.PROGRAM
     snd_name, snd_crc = romset.SOUND
@@ -45,7 +51,8 @@ def _arcade_readme(mode, even_crc, odd_crc):
         f'  3. Re-zip with untouched {snd_name}:\n'
         f'     - For mame2003-plus (puyopuy2e): rename the patched files to\n'
         f'       {make_puyopuy2e.OUT_NAMES[0]} and {make_puyopuy2e.OUT_NAMES[1]} and zip as puyopuy2e.zip.\n'
-        f'     - For upstream MAME (puyopuy2): keep original epr-* names and zip as puyopuy2.zip.\n'
+        f'     - For upstream MAME (puyopuy2): keep original epr-* names and zip as puyopuy2.zip.\n\n'
+        + SPLEEN_NOTICE
     )
 
 
@@ -180,6 +187,9 @@ def main():
         dst = os.path.join(args.out, script)
         Path(dst).write_bytes(_script(script))
         artifacts.append(dst)
+    dst = os.path.join(args.out, SPLEEN_FILE)
+    Path(dst).write_text(SPLEEN_NOTICE, encoding='utf-8', newline='\n')
+    artifacts.append(dst)
 
     write_checksums(args.out, artifacts)
     print(f'wrote {len(artifacts) + 1} files to {args.out}')

@@ -254,3 +254,5 @@ Technical notes on the game: [docs/notes.md](docs/notes.md).
   maintainer script; the font itself is not part of the project.
 - *Puyo Puyo 2* © Compile 1994, Sega. This project distributes no game data: the build
   starts from your own `puyopuy2.zip`.
+- License: Thomas Bender's contributions are MIT licensed. Zanac's upstream code has no
+  license and is not covered; [LICENSE](LICENSE) lists what else it excludes.
