@@ -489,7 +489,7 @@ def test_saturn_ui_units():
     assert all(nomi_bot[y][x] == 5 for y in range(3, 8) for x in range(24))
     used_ids = {struct.unpack_from('>H', g2_m, i)[0] for i in range(0, len(g2_m), 2)}
     assert used_ids <= ({0} | set(range(0x19, 0x50))) and len(used_ids) > 10
-    # 5. apply_demo_g01_nomi preserves dot (0), arrows (1..3, 0x32), blank (0x16), and writes YAY!/K.O.
+    # 5. apply_demo_g01_nomi preserves dot (0), arrows (1..3, 0x32), blank (0x16), and writes YAY!/OH NO!
     g1_t = bytearray(51 * 32)
     g1_t[0:4 * 32] = b'\xAA' * (4 * 32)
     g1_t[0x32 * 32:0x33 * 32] = b'\xBB' * 32
@@ -734,7 +734,7 @@ def test_real_disc():
             elif name != '0':
                 assert len(data) <= saturn_arch.LOW_WRAM_SLOT
                 unpacked[name] = saturn_arch.unpack_bank(data)
-        # Verify DEMO_G01[6]+[7] preserved dot/arrows (0..3, 0x32) & blank (0x16) while translating YAY!/K.O.
+        # Verify DEMO_G01[6]+[7] preserved dot/arrows (0..3, 0x32) & blank (0x16) while translating YAY!/OH NO!
         g01_t6 = bytes(unpacked['DEMO_G01.BIN']['chunks'][6])
         g01_m7 = bytes(unpacked['DEMO_G01.BIN']['chunks'][7])
         assert len(g01_t6) == len(orig_g01_t6) and len(g01_m7) == len(orig_g01_m7)

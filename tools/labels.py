@@ -266,7 +266,7 @@ def apply_here(streams):
     # 1. Tower 24x24 portrait (0x0c8503 tiles 0x1b..0x23)
     here_icon(streams.get(0xc8503), sprite_order(0x1b, 3, 3, 1), 3, 0xa)
 
-    # 2. Blown-up profile/battle sprites (0x0ebd39): s06 "I'M / HERE!", s07 "YAY!", s08 "K.O."
+    # 2. Blown-up profile/battle sprites (0x0ebd39): s06 "I'M / HERE!", s07 "YAY!", s08 "OH NO!"
     btiles = streams.get(0xebd39)
     def put_pair(img, t_left, t_right, rows):
         put_tiles(btiles, [r[:32] for r in img], sprite_order(t_left, 4, rows, 1))
@@ -282,13 +282,13 @@ def apply_here(streams):
     put_pair(im6, 0x04, 0x14, 4)
     put_pair(render("YAY!", 48, 24, 8, 1, shine=0xd), 0x1c, 0x28, 3)
 
-    m8 = scaled_mask("K.O.", 10, 22, 2)
     im8 = [[0] * 48 for _ in range(32)]
-    x0, y0 = (48 - len(m8[0])) // 2, (32 - len(m8)) // 2
-    for y, row in enumerate(m8):
-        for x, v in enumerate(row):
-            if v:
-                im8[y0 + y][x0 + x] = 6 if y < 14 else 5
+    for y0, m in zip((1, 17), oh_no_masks(12, 13, 2, 4)):
+        x0 = (48 - len(m[0])) // 2
+        for y, row in enumerate(m):
+            for x, v in enumerate(row):
+                if v:
+                    im8[y0 + y][x0 + x] = 6 if y < 8 else 5
     put_pair(ring(im8, 1, {5, 6}), 0x2e, 0x3e, 4)
 
     # 3. Center-panel Nomi animations & Tower box (0x0a5a1e, 0x0a5ce6, 0x0a602d)
@@ -453,27 +453,26 @@ SIGN = ("PUSH {}P", "START!")
 SIGN_LISTS = {1: 0x2e8fc, 2: 0x2e91e}     # the sprite list of each variant
 
 
-KO = "K.O."
-
-
 def scaled_mask(text, width, height, gap):
-    """text in the title font, each letter stretched to width x height pixels
-    (a '.' a square at the foot), letters gap apart: rows of 0/1"""
+    """text in the title font, each letter stretched to width x height pixels,
+    letters gap apart: rows of 0/1"""
     masks = []
     for ch in text:
-        if ch == '.':
-            m = [[0, 0] for _ in range(11)] + [[1, 1], [1, 1]]
-            w = max(2, width * 2 // 7)
-        else:
-            m = letter_mask(ch)
-            w = width
+        m = letter_mask(ch)
         sw = len(m[0])
-        masks.append([[m[y * 13 // height][x * sw // w] for x in range(w)] for y in range(height)])
+        masks.append([[m[y * 13 // height][x * sw // width] for x in range(width)] for y in range(height)])
     out = [[] for _ in range(height)]
     for k, m in enumerate(masks):
         for y in range(height):
             out[y] += ([0] * gap if k else []) + m[y]
     return out
+
+
+def oh_no_masks(width, height, gap, bang_w, gap_no=None):
+    """('OH', 'NO!') masks for the knockout and Nomi sprites."""
+    g = gap if gap_no is None else gap_no
+    m_no = [a + [0, 0] + b for a, b in zip(scaled_mask("NO", width, height, g), scaled_mask("!", bang_w, height, 0))]
+    return scaled_mask("OH", width, height, gap), m_no
 
 
 def ring(img, colour, inside):
@@ -501,16 +500,15 @@ def apply_knockout(streams):
     # ばたんきゅ～, over the field of a player knocked out while the others play on (three or
     # four players, and the attract demo): stream 0x869e7, 70 tiles, seven sprites (list at
     # 0x1e57c) covering 96 x 56 pixels as KO_SPRITES (first tile, columns, rows, x, y), in
-    # light blue (1) edged 5, outlined 6. Now K.O.
+    # light blue (1) edged 5, outlined 6. Now OH / NO!
     tiles = streams.get(0x869e7)
-    m = scaled_mask(KO, 21, 39, 3)
-    w = len(m[0])
     img = [[0] * 96 for _ in range(56)]
-    x0, y0 = 16 + (72 - w) // 2, 6
-    for y, row in enumerate(m):
-        for x, v in enumerate(row):
-            if v:
-                img[y0 + y][x0 + x] = 1
+    for y0, m in zip((2, 30), oh_no_masks(18, 24, 3, 4, 2)):
+        x0 = (96 - len(m[0])) // 2
+        for y, row in enumerate(m):
+            for x, v in enumerate(row):
+                if v:
+                    img[y0 + y][x0 + x] = 1
     img = ring(ring(img, 5, {1}), 6, {1, 5})
     for first, cols, rows, x, y in KO_SPRITES:
         for c in range(cols):
@@ -520,13 +518,12 @@ def apply_knockout(streams):
     covered = {(x + 8 * c + i, y + 8 * r + j) for first, cols, rows, x, y in KO_SPRITES
                for c in range(cols) for r in range(rows) for i in range(8) for j in range(8)}
     if any(img[y][x] and (x, y) not in covered for y in range(56) for x in range(96)):
-        raise SystemExit('K.O.: outside the sprites')
+        raise SystemExit('OH NO!: outside the sprites')
     # the same in the small field of a knocked-out player on the score panel: stream
     # 0x85dc1, 3 x 6 tiles row by row, yellow (6) on the field's blue (1)
     tiles = streams.get(0x85dc1)
     img = [[1] * 24 for _ in range(48)]
-    for k, line in enumerate(("K.", "O.")):
-        m = scaled_mask(line, 14, 19, 2)
+    for k, m in enumerate(oh_no_masks(8, 19, 2, 2)):
         for y, row in enumerate(m):
             for x, v in enumerate(row):
                 if v:

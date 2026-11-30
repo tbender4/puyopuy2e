@@ -37,7 +37,7 @@ All three builders accept `--logo`:
 ### Shared across all three versions
 - Title logo (`Puyo Puyo 通`, customizable via `--logo`)
 - Attract mode tutorial pages
-- Gameplay HUD (`CHAIN`, `ALL CLEAR!`, `OFFSET`, `K.O.`, `JOIN IN!`)
+- Gameplay HUD (`CHAIN`, `ALL CLEAR!`, `OFFSET`, `OH NO!`, `JOIN IN!`)
 - Tower, level select, win, and continue screens
 - Act Against AIDS slogan (`COURAGE AND LOVE`)
 
