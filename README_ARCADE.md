@@ -15,8 +15,8 @@ translation by J2e Translations (Skeleton-T, Mini Zombie, Sukiyapodes, ...).
 
 *`puyopuy2e`: the title (MAME) and a tutorial page (mame2003-plus core).*
 
-Also ported to the Mega Drive ([README_MD.md](README_MD.md)) and the Sega Saturn
-([README_SATURN.md](README_SATURN.md)).
+Part of the multi-platform [Puyo Puyo 2 English](README.md) project, also ported to the
+Mega Drive ([README_MD.md](README_MD.md)) and the Sega Saturn ([README_SATURN.md](README_SATURN.md)).
 
 ## For dummies
 
@@ -133,11 +133,7 @@ page among them.
 
 ## The fighters
 
-Every rival in the game, as `puyopuy2e` shows them (MAME): the profile pages before the
-match, each one when its text is complete, and the match that follows. The game picks
-the rival from the tower; for these pictures the rival was forced through the game's own
-debug variable (`0xff4810`, see the [notes](docs/notes.md)), so all of them were taken on
-the first floor (LEVEL 1, STAGE 1), with the rival's own stage.
+Every rival in the game, as `puyopuy2e` shows them (MAME):
 
 | Fighter | Profile and match |
 |---|---|
