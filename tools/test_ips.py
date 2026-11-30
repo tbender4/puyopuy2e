@@ -131,9 +131,9 @@ def test_git_changelog():
         assert commits == ['Add Mega Drive IPS patches', 'Fix Nomi icon arrow']
 
         notes = release.release_notes(
-            repo='me/repo', tag='r20261124-0000002', prev_tag=prev, commits=commits, updated=['Saturn RC2'],
+            repo='me/repo', tag='r20261124-0000002', prev_tag=prev, commits=commits, updated=['Saturn v1.1'],
         )
-        assert notes.startswith('**Updated:** Saturn RC2\n\n### Changes')
+        assert notes.startswith('**Updated:** Saturn v1.1\n\n### Changes')
         assert '### Changes\n- Add Mega Drive IPS patches\n- Fix Nomi icon arrow' in notes
         assert '### Base ROMs required\n\n| Platform |' in notes
         assert '### Auto-patcher' in notes and '#### Windows (PowerShell)' in notes and '#### Linux / macOS' in notes
@@ -145,7 +145,7 @@ def test_git_changelog():
     print('PASS git_changelog + release notes')
 
 
-def test_number_rcs():
+def test_number_versions():
     def arcade(ips, script=b'sh'):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, 'w') as z:
@@ -157,39 +157,45 @@ def test_number_rcs():
         with tempfile.TemporaryDirectory() as td:
             for name, data in files.items():
                 (Path(td) / name).write_bytes(data)
-            rcs = release.number_rcs(td, prev[0])
+            vers = release.number_versions(td, prev[0])
             new = release.new_files(td, prev[0])
             prev[0] = {f.name: f.read_bytes() for f in Path(td).iterdir() if f.name != release.SUMS}
-            return rcs, sorted(f.name for f in Path(td).iterdir()), new
+            return vers, sorted(f.name for f in Path(td).iterdir()), new
 
     build = {'puyopuy2e-arcade-ips.zip': arcade(b'A'), 'puyopuy2e-md.ips': b'M',
              'puyopuy2e-saturn.bps': b'S', 'patch.sh': b'sh'}
-    prev = [{'puyopuy2e-md-no-red-puyos.ips': b'M'}]   # a release from before RC numbering
-    rcs, names, _ = release_of(build)
-    assert rcs == {'arcade': (1, True), 'md': (1, True), 'saturn': (1, True)}, rcs
-    assert names == [release.SUMS, 'patch.sh', 'puyopuy2e-arcade-rc1-ips.zip',
-                     'puyopuy2e-md-rc1.ips', 'puyopuy2e-saturn-rc1.bps'], names
-    rcs, _, new = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2'}))
-    assert rcs == {'arcade': (1, False), 'md': (1, False), 'saturn': (2, True)}, rcs
-    assert new == ['puyopuy2e-saturn-rc2.bps'], new
-    rcs, _, new = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2'}))
+    # a prior RC release promotes cleanly to v1.0 across all platforms
+    prev = [{'puyopuy2e-arcade-rc3-ips.zip': arcade(b'A'), 'puyopuy2e-md-rc2.ips': b'M',
+             'puyopuy2e-saturn-rc4.bps': b'S'}]
+    vers, names, _ = release_of(build)
+    assert vers == {'arcade': ('v1.0', True), 'md': ('v1.0', True), 'saturn': ('v1.0', True)}, vers
+    assert names == [release.SUMS, 'patch.sh', 'puyopuy2e-arcade-v1.0-ips.zip',
+                     'puyopuy2e-md-v1.0.ips', 'puyopuy2e-saturn-v1.0.bps'], names
+    vers, _, new = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2'}))
+    assert vers == {'arcade': ('v1.0', False), 'md': ('v1.0', False), 'saturn': ('v1.1', True)}, vers
+    assert new == ['puyopuy2e-saturn-v1.1.bps'], new
+    vers, _, new = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2'}))
     assert new == [], new                       # nothing to publish
-    # patcher scripts (loose or inside the arcade zip) move no RC but are still published
-    rcs, _, new = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'patch.sh': b'sh2',
-                                            'puyopuy2e-arcade-ips.zip': arcade(b'A', b'sh2')}))
-    assert not any(changed for _, changed in rcs.values()), rcs
-    assert new == ['patch.sh', 'puyopuy2e-arcade-rc1-ips.zip'], new
-    rcs, _, _ = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'puyopuy2e-arcade-ips.zip': arcade(b'A2')}))
-    assert rcs['arcade'] == (2, True) and not rcs['saturn'][1], rcs
-    rcs, names, _ = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'puyopuy2e-arcade-ips.zip': arcade(b'A2'),
-                                           'puyopuy2e-md-with-red-puyos.ips': b'W'}))
-    assert rcs['md'] == (2, True) and 'puyopuy2e-md-rc2-with-red-puyos.ips' in names, (rcs, names)
-    print('PASS release candidate numbering')
+    # patcher scripts (loose or inside the arcade zip) move no version but are still published
+    vers, _, new = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'patch.sh': b'sh2',
+                                             'puyopuy2e-arcade-ips.zip': arcade(b'A', b'sh2')}))
+    assert not any(changed for _, changed in vers.values()), vers
+    assert new == ['patch.sh', 'puyopuy2e-arcade-v1.0-ips.zip'], new
+    vers, _, _ = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'puyopuy2e-arcade-ips.zip': arcade(b'A2')}))
+    assert vers['arcade'] == ('v1.1', True) and not vers['saturn'][1], vers
+    vers, names, _ = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'puyopuy2e-arcade-ips.zip': arcade(b'A2'),
+                                               'puyopuy2e-md-with-red-puyos.ips': b'W'}))
+    assert vers['md'] == ('v1.1', True) and 'puyopuy2e-md-v1.1-with-red-puyos.ips' in names, (vers, names)
+    # 1.9 increments to 1.10 (minor version number, not decimal)
+    prev = [{'puyopuy2e-md-v1.9.ips': b'M9'}]
+    vers, names, _ = release_of({'puyopuy2e-md.ips': b'M10'})
+    assert vers == {'md': ('v1.10', True)} and 'puyopuy2e-md-v1.10.ips' in names, (vers, names)
+    print('PASS per-platform version numbering')
 
 
 def test_previous_assets():
     def rel(tag, sums=True, draft=False):
-        names = ['puyopuy2e-md-rc1.ips', 'patch.sh'] + ([release.SUMS] if sums else [])
+        names = ['puyopuy2e-md-v1.0.ips', 'patch.sh'] + ([release.SUMS] if sums else [])
         return {'tag_name': tag, 'draft': draft,
                 'assets': [{'name': n, 'browser_download_url': f'https://dl/{tag}/{n}'} for n in names]}
 
@@ -199,9 +205,9 @@ def test_previous_assets():
     urllib.request.urlopen = lambda url, timeout=None: contextlib.closing(io.BytesIO(url.encode()))
     try:
         got = release.previous_assets('me/repo', 'r7', 'tok')                     # new tag: newest
-        assert got == {n: f'https://dl/r5/{n}'.encode() for n in ('puyopuy2e-md-rc1.ips', 'patch.sh')}, got
+        assert got == {n: f'https://dl/r5/{n}'.encode() for n in ('puyopuy2e-md-v1.0.ips', 'patch.sh')}, got
         got = release.previous_assets('me/repo', 'r5', 'tok')                     # re-run: skips r4 (incomplete)
-        assert got == {n: f'https://dl/r3/{n}'.encode() for n in ('puyopuy2e-md-rc1.ips', 'patch.sh')}, got
+        assert got == {n: f'https://dl/r3/{n}'.encode() for n in ('puyopuy2e-md-v1.0.ips', 'patch.sh')}, got
         assert release.previous_assets('me/repo', 'r2', 'tok') == {}              # nothing older
     finally:
         release._gh_request, urllib.request.urlopen = orig_req, orig_open
@@ -324,7 +330,7 @@ def main():
     test_ips_edge_cases()
     test_bps_edge_cases()
     test_git_changelog()
-    test_number_rcs()
+    test_number_versions()
     test_previous_assets()
     test_publish_mock()
     test_rom_ips()

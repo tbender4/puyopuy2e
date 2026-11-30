@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """tools/release.py - Publish a directory of built IPS/BPS artifacts to GitHub Releases.
 
-Each platform's patches carry a release candidate number (puyopuy2e-<platform>-rcN...) that goes
-up by one only when that platform's patches differ from the previous release's.
+Each platform's patches carry a version number (puyopuy2e-<platform>-vX.Y...) starting at v1.0
+that increments by .1 only when that platform's patches differ from the previous release's.
 Only the Python 3 standard library is used. Reads GITHUB_TOKEN from the environment."""
 import argparse, hashlib, io, json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
@@ -17,13 +17,13 @@ API_BASE = 'https://api.github.com'
 UPLOAD_BASE = 'https://uploads.github.com'
 HTTP_TIMEOUT = 60
 PLATFORMS = {'arcade': 'Arcade', 'md': 'Mega Drive', 'saturn': 'Saturn'}
-PATCH_NAME = re.compile(r'puyopuy2e-(arcade|md|saturn)(?:-rc(\d+))?([-.].+)')
+PATCH_NAME = re.compile(r'puyopuy2e-(arcade|md|saturn)(?:-v(\d+)\.(\d+))?([-.].+)')
 SUMS = 'SHA256SUMS.txt'
 
 
 def patch_key(name, data):
     """what makes a patch count as changed: its bytes, or for the arcade zip only its .ips files
-    (its README.txt and patcher scripts don't move the arcade RC)"""
+    (its README.txt and patcher scripts don't move the arcade version)"""
     if not name.endswith('.zip'):
         return hashlib.sha256(data).hexdigest()
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -31,35 +31,39 @@ def patch_key(name, data):
                         for n in sorted(z.namelist()) if n.endswith('.ips'))
 
 
-def number_rcs(dist, prev=None):
-    """Rename dist's patches to puyopuy2e-<platform>-rcN<rest> and rewrite SHA256SUMS.txt.
-    prev is the previous release's {asset name: bytes}; returns {platform: (N, changed)}."""
-    prev_rc, prev_key = {}, {}
+def number_versions(dist, prev=None):
+    """Rename dist's patches to puyopuy2e-<platform>-vX.Y<rest> and rewrite SHA256SUMS.txt.
+    prev is the previous release's {asset name: bytes}; returns {platform: ('vX.Y', changed)}."""
+    prev_ver, prev_key = {}, {}
     for name, data in (prev or {}).items():
         m = PATCH_NAME.fullmatch(name)
-        if m and m[2]:          # releases before RC numbering count as no release
-            prev_rc[m[1]] = max(prev_rc.get(m[1], 0), int(m[2]))
-            prev_key[m[1], m[3]] = patch_key(name, data)
+        if m and m[2]:          # releases before versioned numbering (e.g. RC) count as no release
+            prev_ver[m[1]] = max(prev_ver.get(m[1], (0, 0)), (int(m[2]), int(m[3])))
+            prev_key[m[1], m[4]] = patch_key(name, data)
     dist = Path(dist)
     patches = {}
     for f in sorted(dist.iterdir()):
         m = PATCH_NAME.fullmatch(f.name)
         if m:
-            patches.setdefault(m[1], []).append((f, m[3]))
-    rcs = {}
+            patches.setdefault(m[1], []).append((f, m[4]))
+    versions = {}
     for plat, items in patches.items():
-        changed = any(prev_key.get((plat, rest)) != patch_key(f.name, f.read_bytes()) for f, rest in items)
-        rc = prev_rc.get(plat, 0) + changed
+        if plat not in prev_ver:
+            maj, minor, changed = 1, 0, True
+        else:
+            changed = any(prev_key.get((plat, rest)) != patch_key(f.name, f.read_bytes()) for f, rest in items)
+            maj, minor = prev_ver[plat][0], prev_ver[plat][1] + changed
+        ver = f'v{maj}.{minor}'
         for f, rest in items:
-            f.rename(dist / f'puyopuy2e-{plat}-rc{rc}{rest}')
-        rcs[plat] = (rc, changed)
+            f.rename(dist / f'puyopuy2e-{plat}-{ver}{rest}')
+        versions[plat] = (ver, changed)
     make_ips.write_checksums(dist, sorted(str(f) for f in dist.iterdir() if f.name != SUMS))
-    return rcs
+    return versions
 
 
 def new_files(dist, prev):
     """names of dist's files that the previous release ({name: bytes}) lacks or has with other bytes;
-    a patcher script fix is published even when no RC moves"""
+    a patcher script fix is published even when no version moves"""
     return [f.name for f in sorted(Path(dist).iterdir()) if f.name != SUMS and prev.get(f.name) != f.read_bytes()]
 
 
@@ -238,14 +242,14 @@ def main():
     prev_tag, commits = git_changelog(ROOT)
     try:
         prev = previous_assets(args.repo, args.tag, token)
-        rcs = number_rcs(dist, prev)
+        versions = number_versions(dist, prev)
         if not new_files(dist, prev):
             print('nothing differs from the previous release: nothing to publish')
             return
         files = sorted(str(f) for f in dist.iterdir() if f.is_file())
-        labels = {p: f'{PLATFORMS[p]} RC{rcs[p][0]}' for p in PLATFORMS if p in rcs}
+        labels = {p: f'{PLATFORMS[p]} {versions[p][0]}' for p in PLATFORMS if p in versions}
         body = release_notes(repo=args.repo, tag=args.tag, prev_tag=prev_tag, commits=commits,
-                             updated=[labels[p] for p in labels if rcs[p][1]])
+                             updated=[labels[p] for p in labels if versions[p][1]])
         title = ' | '.join(labels.values())
         url = publish_github_release(
             args.repo, args.tag, files, token,

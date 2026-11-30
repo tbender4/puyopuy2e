@@ -19,16 +19,16 @@ A raw `.bin`/`.cue` dump with two tracks; only Track 1 is changed:
 ## Patch
 
 Each [release](https://github.com/tbender4/puyopuy2e/releases) has
-`puyopuy2e-saturn-rcN.bps` (N: the release candidate number) and a patcher for convenience.
+`puyopuy2e-saturn-vX.Y.bps` (X.Y: the version number) and a patcher for convenience.
 
 ### Linux/macOS
 ```sh
-./patch.sh "PUYO_PUYO_TSU____ (Track 1).bin" puyopuy2e-saturn-rcN.bps
+./patch.sh "PUYO_PUYO_TSU____ (Track 1).bin" puyopuy2e-saturn-vX.Y.bps
 ```
 
 ### Windows
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\patch.ps1 "PUYO_PUYO_TSU____ (Track 1).bin" puyopuy2e-saturn-rcN.bps
+powershell -ExecutionPolicy Bypass -File .\patch.ps1 "PUYO_PUYO_TSU____ (Track 1).bin" puyopuy2e-saturn-vX.Y.bps
 ```
 
 Both write `Puyo Puyo 2 (English) (Track 1).bin` and `Puyo Puyo 2 (English).cue` next to
