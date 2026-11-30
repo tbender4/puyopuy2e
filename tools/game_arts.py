@@ -17,7 +17,7 @@ def lzss_decompress(buf, off=0):
     """(data, end) of the LZSS stream at off"""
     n = struct.unpack_from('>I', buf, off)[0]
     p, end = off + 4, off + 4 + n
-    ring, r, flags, out = bytearray(4096), 0xFEE, 0, bytearray()
+    flags, out = 0, bytearray()
     while p < end:
         flags >>= 1
         if not flags & 0x100:
@@ -26,108 +26,100 @@ def lzss_decompress(buf, off=0):
             if p >= end:
                 break
         if flags & 1:
-            c = buf[p]
+            out.append(buf[p])
             p += 1
-            out.append(c)
-            ring[r] = c
-            r = (r + 1) & 0xFFF
         else:
-            s = buf[p] | (buf[p + 1] & 0xF0) << 4
-            for k in range((buf[p + 1] & 15) + 3):
-                c = ring[(s + k) & 0xFFF]
-                out.append(c)
-                ring[r] = c
-                r = (r + 1) & 0xFFF
+            b0, b1 = buf[p], buf[p + 1]
             p += 2
+            s = b0 | ((b1 & 0xF0) << 4)
+            ln = (b1 & 15) + 3
+            dist = ((0xFEE + len(out) - s) & 0xFFF) or 4096
+            start = len(out) - dist
+            if start >= 0:
+                if ln <= dist:
+                    out.extend(out[start:start + ln])
+                else:
+                    chunk = out[start:]
+                    out.extend(chunk * (ln // dist) + chunk[:ln % dist])
+            else:
+                for k in range(ln):
+                    idx = start + k
+                    out.append(out[idx] if idx >= 0 else 0)
     return bytes(out), end
+
+
+def _longest_match(data, pos, n):
+    """(length, position) of the longest 3..18-byte match for data[pos:] in the 4078-byte ring window"""
+    lo = max(0, pos - 4078)                     # ring slots still holding cand's bytes
+    maxl = min(18, n - pos)
+    best, bpos, limit = 2, 0, pos + 2           # rfind end keeps cand < previous match
+    while best < maxl:
+        cand = data.rfind(data[pos:pos + best + 1], lo, limit)
+        if cand == -1:
+            break
+        best += 1
+        while best < maxl and data[cand + best] == data[pos + best]:
+            best += 1
+        bpos, limit = cand, cand + best
+    return (best, bpos) if best >= 3 else (0, 0)
 
 
 def lzss_compress(data):
     """LZSS stream (with its length word) decoding to data; greedy longest match in a 4 KB window"""
+    data = bytes(data)
     out, flags, items = bytearray(), 0, bytearray()
-    pos, nbit = 0, 0
-    heads = {}                                  # 3-byte prefix -> recent positions
-    n = len(data)
-
-    def flush():
-        nonlocal flags, items, nbit
-        out.append(flags)
-        out.extend(items)
-        flags, items, nbit = 0, bytearray(), 0
-
+    pos, nbit, n = 0, 0, len(data)
     while pos < n:
-        best, bpos = 0, 0
-        if pos + 3 <= n:
-            for cand in reversed(heads.get(data[pos:pos + 3], ())):
-                if pos - cand > 4078:           # ring slots still holding cand's bytes
-                    break
-                ln = 3
-                while ln < 18 and pos + ln < n and data[cand + ln] == data[pos + ln]:
-                    ln += 1
-                if ln > best:
-                    best, bpos = ln, cand
-                    if ln == 18:
-                        break
+        best, bpos = _longest_match(data, pos, n) if pos + 3 <= n else (0, 0)
         if best >= 3:
             ring = (0xFEE + bpos) & 0xFFF
-            items += bytes((ring & 0xFF, (ring >> 4) & 0xF0 | (best - 3)))
-            step = best
+            items.append(ring & 0xFF)
+            items.append(((ring >> 4) & 0xF0) | (best - 3))
+            pos += best
         else:
             flags |= 1 << nbit
             items.append(data[pos])
-            step = 1
-        for k in range(pos, min(pos + step, n - 2)):
-            heads.setdefault(data[k:k + 3], []).append(k)
-        pos += step
-        nbit += 1
-        if nbit == 8:
-            flush()
-    if nbit:
-        flush()
-    return struct.pack('>I', len(out)) + bytes(out)
-
-
-def lzss_compress_small(data):
-    """lzss_compress, a few percent smaller and much slower: the longest match at every position, then the
-    cheapest mix of literals (9 bits) and matches (17 bits); for data that must fit a slot"""
-    n = len(data)
-    heads = {}                                  # 3-byte prefix -> positions
-    longest = [(0, 0)] * n                      # (length, position) of the longest match at each position
-    for pos in range(n - 2):
-        key = data[pos:pos + 3]
-        best, bpos = 0, 0
-        for cand in reversed(heads.get(key, ())[-512:]):    # the 512 latest: seconds, not minutes, per sprite set
-            if pos - cand > 4078:               # ring slots still holding cand's bytes
-                break
-            ln = 3
-            while ln < 18 and pos + ln < n and data[cand + ln] == data[pos + ln]:
-                ln += 1
-            if ln > best:
-                best, bpos = ln, cand
-                if ln == 18:
-                    break
-        longest[pos] = (best, bpos)
-        heads.setdefault(key, []).append(pos)
-    cost, step = [0] * (n + 1), [1] * n         # bits from each position to the end, and the step taken
-    for pos in range(n - 1, -1, -1):
-        cost[pos] = 9 + cost[pos + 1]
-        for ln in range(3, longest[pos][0] + 1):    # a shorter match at the same place is valid too
-            if 17 + cost[pos + ln] < cost[pos]:
-                cost[pos], step[pos] = 17 + cost[pos + ln], ln
-    out, flags, items, nbit, pos = bytearray(), 0, bytearray(), 0, 0
-    while pos < n:
-        if step[pos] > 1:
-            ring = (0xFEE + longest[pos][1]) & 0xFFF
-            items += bytes((ring & 0xFF, (ring >> 4) & 0xF0 | (step[pos] - 3)))
-        else:
-            flags |= 1 << nbit
-            items.append(data[pos])
-        pos += step[pos]
+            pos += 1
         nbit += 1
         if nbit == 8 or pos >= n:
             out.append(flags)
             out.extend(items)
-            flags, items, nbit = 0, bytearray(), 0
+            flags, nbit = 0, 0
+            items.clear()
+    return struct.pack('>I', len(out)) + bytes(out)
+
+
+def lzss_compress_small(data):
+    """lzss_compress, a few percent smaller and slower: the longest match at every position, then the
+    cheapest mix of literals (9 bits) and matches (17 bits); for data that must fit a slot"""
+    data = bytes(data)
+    n = len(data)
+    longest = [_longest_match(data, pos, n) for pos in range(max(0, n - 2))] + [(0, 0)] * min(2, n)
+    cost, step = [0] * (n + 1), [1] * n         # bits from each position to the end, and the step taken
+    for pos in range(n - 1, -1, -1):
+        c, s = 9 + cost[pos + 1], 1
+        for ln in range(3, longest[pos][0] + 1):    # a shorter match at the same place is valid too
+            nc = 17 + cost[pos + ln]
+            if nc < c:
+                c, s = nc, ln
+        cost[pos], step[pos] = c, s
+    out, flags, items, nbit, pos = bytearray(), 0, bytearray(), 0, 0
+    while pos < n:
+        st = step[pos]
+        if st > 1:
+            ring = (0xFEE + longest[pos][1]) & 0xFFF
+            items.append(ring & 0xFF)
+            items.append(((ring >> 4) & 0xF0) | (st - 3))
+        else:
+            flags |= 1 << nbit
+            items.append(data[pos])
+        pos += st
+        nbit += 1
+        if nbit == 8 or pos >= n:
+            out.append(flags)
+            out.extend(items)
+            flags, nbit = 0, 0
+            items.clear()
     return struct.pack('>I', len(out)) + bytes(out)
 
 

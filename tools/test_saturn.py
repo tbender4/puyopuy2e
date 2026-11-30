@@ -828,13 +828,15 @@ def test_ip_region():
     assert struct.unpack_from('>I', us, 0x0E24)[0] == 0x06002E28
     assert saturn_iso.patch_ip_region(us, 'JT') == bytes(ip)
 
-    full_ip = bytearray(ip)
-    full_ip[0x17FF] = 1
-    try:
-        saturn_iso.patch_ip_region(bytes(full_ip))
-        raise AssertionError('accepted IP.BIN without trailing padding')
-    except ValueError:
-        pass
+    for bad_ip in (
+        bytes(ip[:0x17FF]) + b'\x01',                                    # no trailing padding
+        bytes(ip[:0x00E0]) + struct.pack('>I', 17 * 2048) + bytes(ip[0x00E4:]),  # overlaps PVD at LBA 16
+    ):
+        try:
+            saturn_iso.patch_ip_region(bad_ip)
+            raise AssertionError('accepted invalid IP.BIN')
+        except ValueError:
+            pass
 
     # Verify patch_iso(..., region=...) writes valid Mode 1/2352 sectors 0..2 and --fast overlays cleanly
     with tempfile.TemporaryDirectory() as td:

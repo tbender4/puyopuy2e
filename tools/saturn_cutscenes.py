@@ -554,7 +554,7 @@ def _is_sprite_set(b):
     return 0 < ncol and 0 < n and pal == 16 and table == pal + 2 * ncol and data == table + 12 * n
 
 
-def _add_captions(b, texts, pad_to=0, own_bank=False, small=False):
+def _add_captions(b, texts, pad_to=0, own_bank=False, fit_slot=None):
     """(b with blank sprites up to pad_to entries, then the blank and one sprite per text appended,
     the blank's frame, [(frame, half width)]); colours: the whitest and darkest of the set's whitest bank,
     or (own_bank) black and white in a 16-colour bank appended to the palette"""
@@ -582,7 +582,10 @@ def _add_captions(b, texts, pad_to=0, own_bank=False, small=False):
         img = _subtitle_img(text, white, black)
         b, frame = ga.sprites_add(b, pixels, bank, len(img[0]), len(img), _sprite_bytes(img))
         frames.append((frame, len(img[0]) // 2))
-    return ga.sprites_pack(b, pixels, small), blank, frames
+    packed = ga.sprites_pack(b, pixels)
+    if fit_slot is not None and len(packed) > fit_slot:             # the slower parse, when it is smaller (entry 51)
+        packed = min(packed, ga.sprites_pack(b, pixels, small=True), key=len)
+    return packed, blank, frames
 
 
 def apply_subtitles(ents):
@@ -604,24 +607,18 @@ def apply_subtitles(ents):
             ents[entry + 1] = ga.container_pack(head, blocks, order)
             assert lines[0][0] >= FIRST_SET.get(entry, 0), 'PUYOSHOW %d: a caption before any sprite colours' % entry
         else:
-            def fit(texts):
-                out = _add_captions(ents[entry + 1], texts)
-                if len(out[0]) > SLOT:              # the slower parse, when it is smaller (entry 51)
-                    out = min(out, _add_captions(ents[entry + 1], texts, small=True), key=lambda o: len(o[0]))
-                return out
-            set_, blank, frames = fit(texts)
+            set_, blank, frames = _add_captions(ents[entry + 1], texts, fit_slot=SLOT)
             if len(set_) > SLOT and extra:          # too big: keep the first SPEAKER-only texts that fit, the rest share
                 speaker = [i for i, line in enumerate(lines) if len(line) > 4]
-                keep = 0
+                keep, best = 0, None
                 while keep < len(speaker):
-                    trial = [line if len(line) < 5 or i in speaker[:keep + 1] else line[:4] for i, line in enumerate(lines)]
-                    out = fit([line[3] for line in trial] + [line[4] for line in trial if len(line) > 4])
+                    out = _add_captions(ents[entry + 1], texts[:len(lines) + keep + 1], fit_slot=SLOT)
                     if len(out[0]) > SLOT:
                         break
+                    best = out
                     keep += 1
                 lines = [line if len(line) < 5 or i in speaker[:keep] else line[:4] for i, line in enumerate(lines)]
-                extra = [line[4] for line in lines if len(line) > 4]
-                set_, blank, frames = fit([line[3] for line in lines] + extra)
+                set_, blank, frames = best or _add_captions(ents[entry + 1], texts[:len(lines)], fit_slot=SLOT)
             ents[entry + 1] = set_
             assert len(ents[entry + 1]) <= SLOT, 'PUYOSHOW %d: %d bytes' % (entry + 1, len(ents[entry + 1]))
         own = iter(frames[len(lines):])

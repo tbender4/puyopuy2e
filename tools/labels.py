@@ -479,12 +479,17 @@ def scaled_mask(text, width, height, gap):
 def ring(img, colour, inside):
     """img with the pixels next to any of inside (and not in it) set to colour"""
     h, w = len(img), len(img[0])
+    inside = set(inside)
     out = [row[:] for row in img]
     for y in range(h):
+        row = img[y]
         for x in range(w):
-            if img[y][x] not in inside and any(0 <= y + dy < h and 0 <= x + dx < w and img[y + dy][x + dx] in inside
-                                               for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
-                out[y][x] = colour
+            if row[x] in inside:
+                for ny in range(max(0, y - 1), min(h, y + 2)):
+                    nrow, orow = img[ny], out[ny]
+                    for nx in range(max(0, x - 1), min(w, x + 2)):
+                        if nrow[nx] not in inside:
+                            orow[nx] = colour
     return out
 
 
