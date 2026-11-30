@@ -1,7 +1,7 @@
 # Puyo Puyo 2: Mega Drive / Genesis English Translation
 
 Port of `puyopuy2e` to the Mega Drive release **Puyo Puyo 2** (Japan, v1.1).
-Besides everything shared with the arcade and [Saturn](README_SATURN.md) versions, the
+Besides everything shared with [the arcade](README_ARCADE.md) and [Saturn](README_SATURN.md) versions, the
 Mega Drive menus and screens, which exist only on this cartridge, are redrawn in English.
 
 ![the title in BizHawk](screenshots/md/title_en.png)

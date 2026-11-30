@@ -1,7 +1,7 @@
 # Puyo Puyo 2: Sega Saturn English Translation
 
 Port of `puyopuy2e` to the Sega Saturn release **Puyo Puyo Tsuu** (`T-6601G`, V1.200).
-Besides everything shared with the arcade and [Mega Drive](README_MD.md) versions, the
+Besides everything shared with [the arcade](README_ARCADE.md) and [Mega Drive](README_MD.md) versions, the
 Saturn menus, cards and dialogs, which exist only on this disc, are redrawn in English.
 
 ![the title in BizHawk](screenshots/saturn/title_en.png)
