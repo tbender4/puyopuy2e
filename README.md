@@ -10,10 +10,10 @@ and level select screens, the join-in messages, the continue and win screens and
 service menu. The character names follow the English names of the Super Puyo Puyo 2 fan
 translation by J2e Translations (Skeleton-T, Mini Zombie, Sukiyapodes, ...).
 
-![Puyo Puyo 2 English in mame2003-plus](screenshots/core_title.png)
+![the Puyo Puyo 2 English title in MAME](screenshots/core_title.png)
 ![a tutorial page in mame2003-plus](screenshots/core_tutorial.png)
 
-*`puyopuy2e` in the mame2003-plus core: the title and a tutorial page.*
+*`puyopuy2e`: the title (MAME) and a tutorial page (mame2003-plus core).*
 
 ## For dummies
 
@@ -54,6 +54,10 @@ untouched). If the script says a chip is not found, your `puyopuy2.zip`
 is a different dump: check it against the input table below (the chips are found by CRC,
 the names inside the zip do not matter).
 
+| `no-red-puyos` (default) | `with-red-puyos` | `original` |
+|---|---|---|
+| ![no-red-puyos](screenshots/logo_no_red_puyos.png) | ![with-red-puyos](screenshots/logo_with_red_puyos.png) | ![original](screenshots/logo_original.png) |
+
 ## Support
 Hey dude! Help me out for a couple of :beers: or a :coffee:!<br/>
 [![coffee](https://www.buymeacoffee.com/assets/img/custom_images/black_img.png)](https://bmc.link/zanac)
@@ -68,13 +72,13 @@ Hey dude! Help me out for a couple of :beers: or a :coffee:!<br/>
 | Title logo ぷよぷよ通 | redrawn as "Puyo Puyo 通" (`--logo`: `no-red-puyos` default, `with-red-puyos`, or `original`) |
 | Entry screen: 参加者募集中, 参加, ひとりでぷよぷよ ... | PLAYERS WANTED!, JOIN!, 1P/2P PUYO PUYO (centred) |
 | Entry screen: 2Pのスタートボタンを押してね over the rabbit still waiting | PUSH 2P START! (and 1P) |
-| Tower: 相手をえらんでね, ここにいる | PICK YOUR RIVAL, YOU ARE HERE |
-| 乱入可能 sign, 連鎖 counter, 全消し | JOIN IN!, CHAIN, ALL CLEAR |
+| Tower: 相手をえらんでね, ここにいる (Nomi) | PICK YOUR RIVAL, I'M HERE (plus Nomi's blown-up I'M HERE! / YAY! / OH NO! sprites) |
+| 乱入可能 sign, 連鎖 counter, 全消し, 全消し! in play | JOIN IN!, CHAIN, ALL CLEAR, ALL CLEAR! |
 | 相殺 in a four-player (linked) match | OFFSET |
-| ばたんきゅ～ over a knocked-out player's field, big and in the small fields of the score panel | K.O. |
+| ばたんきゅ～ over a knocked-out player's field, big and in the small fields of the score panel | OH NO! |
 | Rule select screen | CHOOSE A RULE! and both rule lines |
 | Level select: 激甘 ... 激辛 | EXTRA MILD, MILD, MEDIUM, HOT, EXTRA HOT |
-| Join-in and link messages, はい / いいえ | NEW CHALLENGER!, YES / NO (also when highlighted), ...; centred on screen |
+| Join-in and link messages, はい / いいえ | NEW CHALLENGER!, YES / NO (also when highlighted), ...; starting at column 4 as the Japanese |
 | Continue screen, win screen (やった) | CONTINUE?, YAY! |
 | Act Against AIDS slogan 勇気と愛気 | COURAGE AND LOVE |
 | Service menu romaji, ending record (MAX RENSA) | English |
@@ -99,7 +103,7 @@ Known limits:
 
 ## Screenshots
 
-Japanese arcade original on the left, `puyopuy2e` on the right (MAME; the linked-cabinet ones from two mame2003-plus instances joined by the test link, see Known limits).
+Japanese arcade original on the left, `puyopuy2e` on the right (MAME; the linked-cabinet join prompt from two MAME instances joined by the [puyo2link](https://github.com/tbender4/puyo2link) plugin, the other linked-cabinet ones from two mame2003-plus instances joined by the test link, see Known limits).
 
 | | Original | English |
 |---|---|---|
@@ -130,11 +134,7 @@ page among them.
 
 ## The fighters
 
-Every rival in the game, as `puyopuy2e` shows them (MAME): the profile pages before the
-match, each one when its text is complete, and the match that follows. The game picks
-the rival from the tower; for these pictures the rival was forced through the game's own
-debug variable (`0xff4810`, see the [notes](docs/notes.md)), so all of them were taken on
-the first floor (LEVEL 1, STAGE 1), with the rival's own stage.
+Every rival in the game, as `puyopuy2e` shows them (MAME):
 
 | Fighter | Profile and match |
 |---|---|
@@ -186,12 +186,12 @@ Output, the files of `puyopuy2e.zip` (by `--logo` mode):
 
 | `--logo` | File | Size | CRC32 | SHA1 | From |
 |---|---|---|---|---|---|
-| `no-red-puyos` (default) | pp2e-17241.ic32 | 524288 | 30aa4d00 | c5bd269591ce93e900131e439a744fd0f14bb263 | epr-17241.ic32, changed |
-| `no-red-puyos` (default) | pp2e-17240.ic31 | 524288 | 9df07ff6 | 322029b9f355135bf7d0080b2d9f89a7f259e6c8 | epr-17240.ic31, changed |
-| `with-red-puyos` | pp2e-17241.ic32 | 524288 | fd4fbd02 | a159f3c00406fb4f584ec78110f35d6b3e415314 | epr-17241.ic32, changed |
-| `with-red-puyos` | pp2e-17240.ic31 | 524288 | 9931ce5b | e8b852b99eb333ecfae3ebfbc0f8b95cdba1c235 | epr-17240.ic31, changed |
-| `original` | pp2e-17241.ic32 | 524288 | 3a6607d1 | 1ed6b81ab2c480c3281d01ede7a7f67f539ed358 | epr-17241.ic32, changed |
-| `original` | pp2e-17240.ic31 | 524288 | c375d2c5 | 87a6454ec52c6f57413203a53095e762cf36ae67 | epr-17240.ic31, changed |
+| `no-red-puyos` (default) | pp2e-17241.ic32 | 524288 | 85f5c6ec | 47053976c95b8bc7557325fff56ba607633b627d | epr-17241.ic32, changed |
+| `no-red-puyos` (default) | pp2e-17240.ic31 | 524288 | 3576028a | 12b9950f9a1b46ced5f2e9f492e8de9b1b5e929b | epr-17240.ic31, changed |
+| `with-red-puyos` | pp2e-17241.ic32 | 524288 | 5e88b17c | a21cc6a2a281aed8fd154ab6faf471e87d474a44 | epr-17241.ic32, changed |
+| `with-red-puyos` | pp2e-17240.ic31 | 524288 | c368e6b9 | 9c37baf8312a7fe79cecbb5ce5eb0ceaf6c8a6d2 | epr-17240.ic31, changed |
+| `original` | pp2e-17241.ic32 | 524288 | 95eda742 | 82f3416ea1c00a685439718171de6923b9c026dd | epr-17241.ic32, changed |
+| `original` | pp2e-17240.ic31 | 524288 | 665de7ab | 44a97b8dbdc2c42c562e41142bd7ebdc236dd42f | epr-17240.ic31, changed |
 | all | epr-17239.ic4 | 524288 | 020ff6ef | 6095b8277b47a6fd7a9721f15a70ae5bf6be9b1a | copied |
 
 The two 16-bit EPROM checksums at `0x1f8`/`0x1fa` are recalculated for each build so the
@@ -219,12 +219,14 @@ are the big lettering. Only the Python 3 standard library is used.
 | `font/title_font.py` | the capitals of the tutorial titles and small labels |
 | `tools/titles.py` | the tutorial page titles |
 | `tools/labels.py` | the other screens' graphics and the service menu words |
+| `tools/menu_credits.py` | the credits on the TEST SYSTEM page |
 | `tools/logo.py` | the title logo |
 | `tools/linkmsg.py` | the join-in and link messages |
 | `tools/levels.py` | the level select labels |
 | `tools/gfx.py` | tiles, maps, the compressed graphics streams and where they go |
 | `tools/lz.py` | the game's LZ format, unpacker and packer |
 | `tools/text_sheet.py` | draws every English page from a built `puyopuy2e.zip` (the sheet above) |
+| `tools/test_build.py` | verifies all `--logo` builds, CRCs and EPROM checksums |
 | `tools/png.py` | reads and writes the PNGs |
 | `tools/romset.py` | the chips of the MAME set |
 | `tools/make_gfx_assets.py`, `tools/bigtext.py` | draw `assets/gfx` (maintainers only: Pillow and the Poppins Bold font) |
@@ -234,6 +236,7 @@ Technical notes on the game: [docs/notes.md](docs/notes.md).
 ## Credits and license
 
 - Translation and hacking: Zanac (Vanni Brutto).
+- Additional hacking, graphics and testing: thomasbender (tbender4).
 - Character names: from the Super Puyo Puyo 2 English translation by J2e Translations.
 - Text font: [Spleen](https://github.com/fcambus/spleen) 8x16 by Frederic Cambus, BSD
   2-clause license (`font/LICENSE-spleen`).
