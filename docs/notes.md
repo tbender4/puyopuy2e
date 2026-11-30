@@ -72,6 +72,7 @@ is drawn), so a block of the map can be redrawn with the tiles only that block u
 | Tutorial, play | 乱入可能 | sprite tiles `0x900be` 0-15, tutorial tiles `0x91545` `0x14d`- |
 | Tutorial | 全消し | map `0x45503` at `0x270`, tiles `0x91545` |
 | Play | 連鎖 | tiles `0x83f2b` `0x78`-`0x7a` |
+| Play | 全消し! | sprites 3x3, 3x3, 4x3, stream `0x801aa` (30 tiles) |
 | Play, three or four players | ばたんきゅ～ | sprites, stream `0x869e7` (70 tiles, list at `0x1e57c`); small field: stream `0x85dc1` (3 x 6 tiles) |
 | Play, four players | 相殺 | 4x2 sprite, tiles `0x83f2b` `0x70`-`0x77` |
 | Tower | 相手を / えらんでね, ここにいる | tiles `0xc62d1`, `0xc8503` |
@@ -92,13 +93,19 @@ sprites made of 10 pieces of three 4x7 letters.
 The join-in messages are drawn by `0x15be`: a VRAM offset word, then one byte per 16x16
 glyph (tile `4 x byte`, column by column), `80 hh` to set the high byte of the tile
 words, `fe` for another line, `ff` for the end; an offset `ffff` is followed by a long
-pointer. The 32 glyphs became pairs of 8x16 letters; the strings are new and the old
-ones point at them.
+pointer. The glyphs are redrawn from the outlined English lines, cut into 16x16 glyphs
+(up to the 64 of high byte 0x84); the strings are new and the old ones point at them.
 
 ## Service menu
 
 The service menu is in romaji; the words still in Japanese (SOUSAI, RULE HENKA, RANNYU)
 and MAX RENSA in the ending's playing record are replaced in place, same lengths.
+
+Its pages are string lists (TEST SYSTEM: the long at `0x2b2c`) drawn by `0x13e0`: a VRAM offset
+word (0x80 per row), `^d` for palette line d, bytes 0x80-0xbf as tiles 0x500 + (n & 0x3f) and
+0xc0-0xfd as tiles 0x0c0-0x0fd, `fe` for the next string (on a word), `ff` to end; the cursor rows
+are a separate table. The build copies the TEST SYSTEM list with three credit lines; their icons
+are tiles 0x518-0x51a, appended to the colour bar stream `0x8cab7` that the menu loads at tile 0x500.
 
 ## Rivals
 

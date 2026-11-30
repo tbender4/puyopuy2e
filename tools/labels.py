@@ -75,6 +75,7 @@ def apply(streams):
     apply_crossed(streams, img)
     put_tiles(streams.get(0x91545), img, [list(range(0x14d, 0x155)), list(range(0x155, 0x15d))])
     apply_allclear(streams)
+    apply_allclear_play(streams)
     apply_tower(streams)
     apply_gameover(streams)
     apply_here(streams)
@@ -138,7 +139,7 @@ def apply_gameover(streams):
     blit_map(streams, 0xcca17, 0x100, range(0x25f, 0x28c), 0xcc655, [(0x3fc, 24), (0x42c, 24)], img)
 
 
-TINY = {        # 3x5 capitals for the tower's tiny "you are here" icon
+TINY = {        # 3x5 capitals for Nomi's tiny "I'm here" icon and CHAIN
     'Y': ["#.#", "#.#", ".#.", ".#.", ".#."],
     'O': ["###", "#.#", "#.#", "#.#", "###"],
     'U': ["#.#", "#.#", "#.#", "#.#", "###"],
@@ -149,6 +150,9 @@ TINY = {        # 3x5 capitals for the tower's tiny "you are here" icon
     'C': ["###", "#..", "#..", "#..", "###"],
     'I': ["###", ".#.", ".#.", ".#.", "###"],
     'N': ["##.", "#.#", "#.#", "#.#", "#.#"],
+    'M': ["#.#", "###", "###", "#.#", "#.#"],
+    "'": ["#", "#", ".", ".", "."],
+    '!': ["#", "#", "#", ".", "#"],
 }
 
 
@@ -203,22 +207,116 @@ def apply_offset(streams):
     put_tiles(tiles, img, order)
 
 
+def _draw_tiny(img, text, y0, colour, outline=None):
+    """Draw compact 3x5 text centred horizontally on img at y0."""
+    h, w = len(img), len(img[0])
+    glyphs = []
+    for ch in text:
+        if ch == ' ':
+            glyphs.append(None)
+        else:
+            glyphs.append([[1 if c == '#' else 0 for c in r] for r in TINY[ch]])
+    tw = sum(2 if g is None else len(g[0]) for g in glyphs) + max(0, len(glyphs) - 1)
+    x = (w - tw) // 2
+    mask = [[0] * w for _ in range(h)]
+    for g in glyphs:
+        if g is None:
+            x += 3
+            continue
+        for dy, row in enumerate(g):
+            for dx, v in enumerate(row):
+                if v and 0 <= y0 + dy < h and 0 <= x + dx < w:
+                    mask[y0 + dy][x + dx] = 1
+        x += len(g[0]) + 1
+    if outline is not None:
+        for y in range(h):
+            for xx in range(w):
+                if not mask[y][xx] and any(
+                    0 <= y + dy < h and 0 <= xx + dx < w and mask[y + dy][xx + dx]
+                    for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                ):
+                    img[y][xx] = outline
+    for y in range(h):
+        for xx in range(w):
+            if mask[y][xx]:
+                img[y][xx] = colour
+
+
+def here_icon(tiles, order, fill, colour):
+    """24x24 Nomi portrait (3x3 tiles in order): keep frame (f), border (1), red arrow (8, top cap
+    at y=17 x=11..12, shaft at y=18 x=10..12) and flea dot (f); fill the rest, write I'M / HERE."""
+    img = [[0] * 24 for _ in range(24)]
+    for ty, row in enumerate(order):
+        for tx, t in enumerate(row):
+            cell = gfx.tile_get(tiles, t)
+            for y in range(8):
+                img[ty * 8 + y][tx * 8:tx * 8 + 8] = cell[y]
+    for y in range(2, 19):
+        for x in range(2, 22):
+            if (y == 17 and x in (11, 12)) or (y == 18 and x in (10, 11, 12)):
+                continue
+            img[y][x] = fill
+    _draw_tiny(img, "I'M", 3, colour, outline=1)
+    _draw_tiny(img, "HERE", 10, colour, outline=1)
+    put_tiles(tiles, img, order)
+
+
 def apply_here(streams):
-    # ここにいる (the tower strip's marker of where Arle is): a 24x24 icon, 3x3 tiles from
-    # 0x1b of stream 0xc8503, column by column; white frame (f), dark inside (1)
-    img = [[0xf] * 24 for _ in range(24)]
-    for y in range(1, 23):
-        for x in range(1, 23):
-            img[y][x] = 1
-    for line, word in enumerate(("YOU", "ARE", "HERE")):
-        w = 4 * len(word) - 1
-        x0, y0 = (24 - w) // 2, 3 + 6 * line
-        for k, ch in enumerate(word):
-            for y, row in enumerate(TINY[ch]):
-                for x, c in enumerate(row):
-                    if c == '#':
-                        img[y0 + y][x0 + 4 * k + x] = 0xa
-    put_tiles(streams.get(0xc8503), img, sprite_order(0x1b, 3, 3, 1))
+    # Nomi the Flea ("ここにいる" = "I'M HERE" pointing at the 1px white flea dot):
+    # 1. Tower 24x24 portrait (0x0c8503 tiles 0x1b..0x23)
+    here_icon(streams.get(0xc8503), sprite_order(0x1b, 3, 3, 1), 3, 0xa)
+
+    # 2. Blown-up profile/battle sprites (0x0ebd39): s06 "I'M / HERE!", s07 "YAY!", s08 "OH NO!"
+    btiles = streams.get(0xebd39)
+    def put_pair(img, t_left, t_right, rows):
+        put_tiles(btiles, [r[:32] for r in img], sprite_order(t_left, 4, rows, 1))
+        put_tiles(btiles, [r[32:48] for r in img], sprite_order(t_right, 2, rows, 1))
+
+    im6 = render("I'M", 48, 16, 0xa, 1, shine=0xf) + render("HERE!", 48, 16, 0xa, 1, shine=0xf)
+    for x in range(48):
+        for y in (15, 31):
+            for yy in range(y, y - 16, -1):
+                if im6[yy][x] == 0xa:
+                    im6[yy][x] = 8
+                    break
+    put_pair(im6, 0x04, 0x14, 4)
+    im7 = render("YAY!", 48, 24, 4, 1, shine=0xf)
+    for x in range(48):
+        for y in range(23, -1, -1):
+            if im7[y][x] == 4:
+                im7[y][x] = 8
+                break
+    put_pair(im7, 0x1c, 0x28, 3)
+    put_pair(nomi_oh_no_img(), 0x2e, 0x3e, 4)
+
+    # 3. Center-panel Nomi animations & Tower box (0x0a5a1e, 0x0a5ce6, 0x0a602d)
+    t_idle, t_win, m_box = streams.get(0xa5a1e), streams.get(0xa5ce6), streams.get(0xa602d)
+    strip40 = [[0] * 40 for _ in range(8)]
+    _draw_tiny(strip40, "I'M HERE", 2, 0xa)
+    for ts in (t_idle, t_win):
+        put_tiles(ts, strip40, [[0, 1, 2, 3, 4]])
+    strip32 = [[0] * 32 for _ in range(8)]
+    _draw_tiny(strip32, "I'M HERE", 2, 0xa)
+    put_tiles(t_idle, strip32, [[0x22, 0x23, 0x24, 0x25]])
+    # よろこんでる (two colour variants) and う゛っーー! (Nomi knocked out), 6 tiles each
+    for text, colour, first in (("HOORAY!", 6, 0x0a), ("HOORAY!", 0xa, 0x10), ("OUCH!", 9, 0x16)):
+        strip48 = [[0] * 48 for _ in range(8)]
+        _draw_tiny(strip48, text, 2, colour)
+        put_tiles(t_idle, strip48, [list(range(first, first + 6))])
+    r3 = 3 * 32 + 13
+    assert m_box[r3:r3 + 5] == bytearray([0x22, 0x22, 0x23, 0x24, 0x25])
+    m_box[r3:r3 + 5] = bytes([0x1f, 0x22, 0x23, 0x24, 0x25])
+    # Bottom half of m_box (rows 8..15) reuses tile 0x0e (blank in JP "やったー!") as transparent
+    # background fill; append a dedicated blank tile so "YAY!" does not fill Nomi's defeat panel.
+    # (the Saturn map fills with another tile, so nothing to remap there)
+    fill = [i for i in range(256, len(m_box)) if m_box[i] == 0x0e]
+    if fill:
+        blank = len(t_win) // gfx.TILE
+        t_win.extend(bytes(gfx.TILE))
+        for i in fill:
+            m_box[i] = blank
+    put_tiles(t_win, render("YAY!", 48, 16, 8, 7), sprite_order(10, 6, 2, 1))
+    put_tiles(t_win, render("YAY!", 48, 16, 6, 5), sprite_order(22, 6, 2, 1))
 
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'gfx')
@@ -276,7 +374,7 @@ def apply_aids(streams):
 ALL_CLEAR = "ALL CLEAR"
 
 
-def apply_allclear(streams):
+def apply_allclear(streams, blank=0x1c):
     # 全消し in the tutorial's ALL CLEAR page: the box inside is 12 x 3 cells at 0x270 of
     # the map stream 0x45503 (rows 14 words apart), tiles of the tutorial stream 0x91545;
     # yellow (a) outlined (1), the bottom of each letter darker (9)
@@ -287,7 +385,31 @@ def apply_allclear(streams):
                 img[y][x] = 0x9
                 break
     gfx.replace_block(streams.get(0x91545), streams.get(0x45503), 0x270, 12, 3, img,
-                      row_stride=14, blank=0x1c)
+                      row_stride=14, blank=blank)
+
+
+ALL_CLEAR_PLAY = "ALL CLEAR!"
+
+
+def apply_allclear_play(streams, widths=(3, 3, 4)):
+    # 全消し! over the field after an all clear: stream 0x801aa, 30 tiles, an 80 x 24 picture
+    # in sprites side by side, widths x 3 tiles each, column-major (Saturn splits it 4, 4, 2);
+    # dark orange (8), the foot of each stroke lighter (9), outlined in yellow (c), as the original
+    masks = [letter_mask(ch) for ch in ALL_CLEAR_PLAY]
+    rows = [sum(([0, 0] + m[y * 13 // 22] for m in masks), [])[2:] for y in range(22)]
+    w = len(rows[0])
+    if w + 2 > 80:
+        raise SystemExit('%s: %d pixels, room for 80' % (ALL_CLEAR_PLAY, w + 2))
+    img = [[0] * 80 for _ in range(24)]
+    for y, row in enumerate(rows):
+        for x, v in enumerate(row):
+            if v:
+                img[1 + y][(80 - w) // 2 + x] = 8 if y + 1 < 22 and rows[y + 1][x] else 9
+    img = ring(img, 0xc, {8, 9})
+    tiles, first, x0 = streams.get(0x801aa), 0, 0
+    for sw in widths:
+        put_tiles(tiles, [row[x0:x0 + 8 * sw] for row in img], sprite_order(first, sw, 3, 1))
+        first, x0 = first + 3 * sw, x0 + 8 * sw
 
 
 def apply_crossed(streams, plain):
@@ -329,22 +451,14 @@ SIGN = ("PUSH {}P", "START!")
 SIGN_LISTS = {1: 0x2e8fc, 2: 0x2e91e}     # the sprite list of each variant
 
 
-KO = "K.O."
-
-
 def scaled_mask(text, width, height, gap):
-    """text in the title font, each letter stretched to width x height pixels
-    (a '.' a square at the foot), letters gap apart: rows of 0/1"""
+    """text in the title font, each letter stretched to width x height pixels,
+    letters gap apart: rows of 0/1"""
     masks = []
     for ch in text:
-        if ch == '.':
-            m = [[0, 0] for _ in range(11)] + [[1, 1], [1, 1]]
-            w = max(2, width * 2 // 7)
-        else:
-            m = letter_mask(ch)
-            w = width
+        m = letter_mask(ch)
         sw = len(m[0])
-        masks.append([[m[y * 13 // height][x * sw // w] for x in range(w)] for y in range(height)])
+        masks.append([[m[y * 13 // height][x * sw // width] for x in range(width)] for y in range(height)])
     out = [[] for _ in range(height)]
     for k, m in enumerate(masks):
         for y in range(height):
@@ -352,15 +466,53 @@ def scaled_mask(text, width, height, gap):
     return out
 
 
+def oh_no_masks(width, height, gap, bang_w, gap_no=None):
+    """('OH', 'NO!') masks for the knockout and Nomi sprites."""
+    g = gap if gap_no is None else gap_no
+    m_no = [a + [0, 0] + b for a, b in zip(scaled_mask("NO", width, height, g), scaled_mask("!", bang_w, height, 0))]
+    return scaled_mask("OH", width, height, gap), m_no
+
+
+def gloss_lines(width, height, lines, body, hi, sh, outline=1):
+    """Centre (y0, mask) rows into width x height, shade with solid body, 1 px top gloss,
+    1 px bottom shadow, and outline."""
+    mask = [[0] * width for _ in range(height)]
+    for y0, m in lines:
+        x0 = (width - len(m[0])) // 2
+        for y, row in enumerate(m):
+            for x, v in enumerate(row):
+                if v:
+                    mask[y0 + y][x0 + x] = 1
+    img = [[body if mask[y][x] else 0 for x in range(width)] for y in range(height)]
+    for y in range(height):
+        for x in range(width):
+            if mask[y][x]:
+                if y == 0 or not mask[y - 1][x]:
+                    img[y][x] = hi
+                elif y == height - 1 or not mask[y + 1][x]:
+                    img[y][x] = sh
+    return ring(img, outline, {body, hi, sh})
+
+
+def nomi_oh_no_img():
+    """48x32 Nomi 'OH / NO!' sprite: solid light blue (6), top gloss (15), bottom shadow (5), outlined (1)."""
+    return gloss_lines(48, 32, zip((1, 17), oh_no_masks(12, 13, 2, 4)), 6, 15, 5)
+
+
 def ring(img, colour, inside):
     """img with the pixels next to any of inside (and not in it) set to colour"""
     h, w = len(img), len(img[0])
+    inside = set(inside)
     out = [row[:] for row in img]
     for y in range(h):
+        row = img[y]
         for x in range(w):
-            if img[y][x] not in inside and any(0 <= y + dy < h and 0 <= x + dx < w and img[y + dy][x + dx] in inside
-                                               for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
-                out[y][x] = colour
+            if row[x] in inside:
+                for ny in range(max(0, y - 1), min(h, y + 2)):
+                    nrow, orow = img[ny], out[ny]
+                    for nx in range(max(0, x - 1), min(w, x + 2)):
+                        if nrow[nx] not in inside:
+                            orow[nx] = colour
     return out
 
 
@@ -372,16 +524,15 @@ def apply_knockout(streams):
     # ばたんきゅ～, over the field of a player knocked out while the others play on (three or
     # four players, and the attract demo): stream 0x869e7, 70 tiles, seven sprites (list at
     # 0x1e57c) covering 96 x 56 pixels as KO_SPRITES (first tile, columns, rows, x, y), in
-    # light blue (1) edged 5, outlined 6. Now K.O.
+    # light blue (1) edged 5, outlined 6. Now OH / NO!
     tiles = streams.get(0x869e7)
-    m = scaled_mask(KO, 21, 39, 3)
-    w = len(m[0])
     img = [[0] * 96 for _ in range(56)]
-    x0, y0 = 16 + (72 - w) // 2, 6
-    for y, row in enumerate(m):
-        for x, v in enumerate(row):
-            if v:
-                img[y0 + y][x0 + x] = 1
+    for y0, m in zip((2, 30), oh_no_masks(18, 24, 3, 4, 2)):
+        x0 = (96 - len(m[0])) // 2
+        for y, row in enumerate(m):
+            for x, v in enumerate(row):
+                if v:
+                    img[y0 + y][x0 + x] = 1
     img = ring(ring(img, 5, {1}), 6, {1, 5})
     for first, cols, rows, x, y in KO_SPRITES:
         for c in range(cols):
@@ -391,13 +542,12 @@ def apply_knockout(streams):
     covered = {(x + 8 * c + i, y + 8 * r + j) for first, cols, rows, x, y in KO_SPRITES
                for c in range(cols) for r in range(rows) for i in range(8) for j in range(8)}
     if any(img[y][x] and (x, y) not in covered for y in range(56) for x in range(96)):
-        raise SystemExit('K.O.: outside the sprites')
+        raise SystemExit('OH NO!: outside the sprites')
     # the same in the small field of a knocked-out player on the score panel: stream
     # 0x85dc1, 3 x 6 tiles row by row, yellow (6) on the field's blue (1)
     tiles = streams.get(0x85dc1)
     img = [[1] * 24 for _ in range(48)]
-    for k, line in enumerate(("K.", "O.")):
-        m = scaled_mask(line, 14, 19, 2)
+    for k, m in enumerate(oh_no_masks(8, 19, 2, 2)):
         for y, row in enumerate(m):
             for x, v in enumerate(row):
                 if v:
@@ -569,18 +719,19 @@ def apply_rules(streams):
 # やった on the winner's side after a match: sprites of stream 0x86f09 (VRAM tile 0x680),
 # its list of 7 sprites at 0x1e542 (count, then y, size and link, attribute, x) becomes 6:
 # three 4x4 over three 4x1, a 96 x 40 picture from the centre 48 left and 32 up
+# (MD and Saturn pass their own list_at; on Saturn the size word's low byte is a priority flag, 0x02)
 YAY_LIST = 0x1e542
 
 
-def apply_yay(prog, streams):
+def apply_yay(prog, streams, list_at=YAY_LIST, link=0x08):
     import png, struct
     img = png.read(os.path.join(ASSETS, 'yay.png'))
     tiles = streams.get(0x86f09)
     sprites = []
     for k in range(3):
-        sprites.append((-32, 0x0f08, 16 * k, -48 + 32 * k, 4, 4))
+        sprites.append((-32, 0x0f00 | link, 16 * k, -48 + 32 * k, 4, 4))
     for k in range(3):
-        sprites.append((0, 0x0c08, 48 + 4 * k, -48 + 32 * k, 4, 1))
+        sprites.append((0, 0x0c00 | link, 48 + 4 * k, -48 + 32 * k, 4, 1))
     data = struct.pack('>H', len(sprites))
     for y, size, first, x, w, h in sprites:
         data += struct.pack('>hHHh', y, size, 0x0680 + first, x)
@@ -589,6 +740,6 @@ def apply_yay(prog, streams):
                 cell = [row[x + 48 + 8 * c:x + 56 + 8 * c] for row in img[y + 32 + 8 * r:y + 40 + 8 * r]]
                 gfx.tile_put(tiles, first + h * c + r, cell)
     assert len(data) <= 2 + 7 * 8
-    prog[YAY_LIST:YAY_LIST + len(data)] = data
+    prog[list_at:list_at + len(data)] = data
     for t in range(60, 69):
         gfx.tile_put(tiles, t, [[0] * 8 for _ in range(8)])

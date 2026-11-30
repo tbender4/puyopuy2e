@@ -1,11 +1,11 @@
-"""Builds the English program from the original one (tools/make_puyopuy2e.py runs it)."""
+"""Builds the English program from the original one (make_puyopuy2e.py runs it)."""
 import os, struct, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'text'))
-import font, text, script_en, gfx, titles, labels, logo, linkmsg, levels
+import font, text, script_en, gfx, titles, labels, logo, linkmsg, levels, menu_credits
 
 
 def patch_file(name):
@@ -46,12 +46,19 @@ def build(prog, logo_mode=logo.DEFAULT_MODE):
     titles.apply(streams)
     labels.apply(streams)
     logo.apply(prog, streams, logo_mode)
+    if logo_mode != 'original':
+        logo.apply_wallpaper(streams.get(logo.WALLPAPER_TILES), 258, logo_mode)
     labels.apply_service(prog)
     labels.apply_yay(prog, streams)
     labels.apply_sign(prog, streams)
     end = linkmsg.apply(prog, streams, text.TEXT_AT + used, text.TEXT_END)
     print('join-in messages: %d bytes' % (end - text.TEXT_AT - used))
     end = levels.apply(prog, streams, end, text.TEXT_END)
+    # TEST SYSTEM list (long at 0x2b2c); icons after the 24 colour bar tiles of stream 0x8cab7 (tile 0x500)
+    bars = streams.get(0x8cab7)
+    assert len(bars) == 0x18 * gfx.TILE
+    bars += menu_credits.tiles()
+    end = menu_credits.apply(prog, 0x2b2c, 0x98, b'0', end, text.TEXT_END)
     streams.write()
     update_checksums(prog)
     return prog
