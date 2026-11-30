@@ -11,6 +11,23 @@ PREGAP = 150
 SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
 _CUE_FILE_RE = re.compile(r'(?im)^(\s*FILE\s+)(?:"([^"]+)"|(\S+))')
 
+# Sega Saturn IP.BIN area codes (canonical order) and exact 28-byte BIOS validation strings (sega_101.bin @ 0x6f00)
+SATURN_AREAS = (
+    ('J', b'For JAPAN.                  '),
+    ('T', b'For TAIWAN and PHILIPINES.  '),
+    ('U', b'For USA and CANADA.         '),
+    ('B', b'For BRAZIL.                 '),
+    ('K', b'For KOREA.                  '),
+    ('A', b'For ASIA PAL area.          '),
+    ('E', b'For EUROPE.                 '),
+    ('L', b'For LATIN AMERICA.          '),
+)
+_AREA_MAP = dict(SATURN_AREAS)
+REGION_FREE = ''.join(code for code, _ in SATURN_AREAS)
+_AREA_BRA = b'\xa0\x0e\x00\x09'  # SH-2: bra +0x20; nop (skips one 32-byte area block)
+_IP_LOAD_ADDR = 0x06002000
+_IP_AREA_OFF = 0x0E00
+
 # Precompute ECMA-130 EDC (reflected CRC-32 poly 0xD8018001) and GF(2^8) ECC lookup tables
 _EDC_LUT = []
 for _i in range(256):
@@ -206,12 +223,87 @@ def _write_out_cue(out_bin, out_cue, cue_text, extras):
         f.write(out_text)
 
 
-def patch_iso(src_bin, out_bin, replacements, out_cue=None, fresh=True):
+def normalize_regions(regions):
+    """Validate and return Sega Saturn area codes in canonical JTUBKAEL order."""
+    raw = regions.strip().upper()
+    bad = sorted(set(raw) - set(_AREA_MAP))
+    if not raw or bad:
+        raise ValueError(f'invalid Saturn region {regions!r}: use letters from {REGION_FREE}')
+    return ''.join(code for code, _ in SATURN_AREAS if code in raw)
+
+
+def _ip_size(buf):
+    """Validate and return the IP.BIN size from sector 0 (must fit in sectors 0..15 before PVD)."""
+    ip_size = struct.unpack_from('>I', buf, 0x00E0)[0]
+    if ip_size < 0x1000 or ip_size % SECTOR_USER != 0 or ip_size > 16 * SECTOR_USER:
+        raise ValueError(f'unsupported IP.BIN size: 0x{ip_size:x}')
+    return ip_size
+
+
+def patch_ip_region(ip, regions=REGION_FREE):
+    """Patch Saturn IP.BIN area symbols (0x0040) and 32-byte BIOS area blocks (0x0E00).
+
+    When the region count changes, shifts SYS_INIT right after the area blocks and relocates
+    its mov.l literal-pool pointers inside [0x06002000+old_init, 0x06002000+ip_size)."""
+    if len(ip) < _IP_AREA_OFF or ip[0:15] != b'SEGA SEGASATURN':
+        raise ValueError('not a Sega Saturn IP.BIN header')
+    codes = normalize_regions(regions)
+    ip_size = _ip_size(ip)
+    if len(ip) < ip_size:
+        raise ValueError(f'truncated IP.BIN: got {len(ip)} bytes, need {ip_size}')
+
+    old_n = 0
+    while old_n < len(SATURN_AREAS) and ip[_IP_AREA_OFF + old_n * 32:_IP_AREA_OFF + old_n * 32 + 4] == _AREA_BRA:
+        old_n += 1
+    hdr_n = len(ip[0x0040:0x0050].rstrip(b' '))
+    if old_n == 0 or old_n != hdr_n:
+        raise ValueError(f'IP.BIN area block count ({old_n}) does not match header ({hdr_n})')
+
+    old_init = _IP_AREA_OFF + old_n * 32
+    new_init = _IP_AREA_OFF + len(codes) * 32
+    shift = new_init - old_init
+
+    out = bytearray(ip[:ip_size])
+    out[0x0040:0x0050] = codes.encode('ascii').ljust(16, b' ')
+    for i, code in enumerate(codes):
+        off = _IP_AREA_OFF + i * 32
+        out[off:off + 32] = _AREA_BRA + _AREA_MAP[code]
+
+    if shift != 0:
+        if shift > 0 and any(ip[ip_size - shift:ip_size]):
+            raise ValueError('IP.BIN SYS_INIT has insufficient trailing zero padding to add area blocks')
+        sys_len = ip_size - old_init - max(shift, 0)
+        sys_init = bytearray(ip[old_init:old_init + sys_len])
+        lo, hi = _IP_LOAD_ADDR + old_init, _IP_LOAD_ADDR + ip_size
+        # shortcut: scans all halfwords for SH-2 mov.l @(disp,PC) (0xDnxx), calibrated for T-6601G V1.200;
+        # upgrade to code/data separation if reused on other Saturn titles
+        targets = set()
+        for off in range(0, sys_len, 2):
+            w = struct.unpack_from('>H', sys_init, off)[0]
+            if (w >> 12) == 0xD:
+                tgt = (off & ~3) + 4 + (w & 0xFF) * 4       # old_init is 32-byte aligned
+                if 0 <= tgt <= sys_len - 4:
+                    targets.add(tgt)
+        for tgt in targets:
+            val = struct.unpack_from('>I', sys_init, tgt)[0]
+            if lo <= val < hi:
+                moved = val + shift
+                if not (_IP_LOAD_ADDR + new_init <= moved < hi):
+                    raise ValueError(f'IP.BIN relocated pointer out of range: 0x{val:08x} -> 0x{moved:08x}')
+                struct.pack_into('>I', sys_init, tgt, moved)
+        out[new_init:new_init + sys_len] = sys_init
+        if shift < 0:
+            out[new_init + sys_len:ip_size] = bytes(-shift)
+    return bytes(out)
+
+
+def patch_iso(src_bin, out_bin, replacements, out_cue=None, fresh=True, region=None):
     """Patch files in-place into a Mode 1/2352 Saturn Track 1 image.
 
     A file that outgrows its sectors (PUYOSHOW.FLD with the skit subtitles) moves to the end of
     the track, followed by a new 150-sector gap; the track grows by that much, so the volume
     size and the entries pointing past the track (SEGACDDA, into the audio track) move along.
+    Pass region (e.g. REGION_FREE = 'JTUBKAEL') to patch IP.BIN area codes in sectors 0..N.
 
     Defaults to fresh=True (copies src_bin -> out_bin for deterministic builds). Pass
     fresh=False only to overlay onto an existing out_bin of the patched size (<1s dev loop)."""
@@ -227,6 +319,12 @@ def patch_iso(src_bin, out_bin, replacements, out_cue=None, fresh=True):
     with open(src_bin, 'rb') as sf:
         entries = parse_iso(sf)
         pvd = bytearray(_read_sector_user(sf, 16))
+        ip_patched = None
+        if region is not None:
+            sec0 = _read_sector_user(sf, 0)
+            ip_size = _ip_size(sec0)
+            ip_raw = sec0 + b''.join(_read_sector_user(sf, lba) for lba in range(1, ip_size // SECTOR_USER))
+            ip_patched = patch_ip_region(ip_raw, region)
     track_end = os.path.getsize(src_bin) // SECTOR_RAW
 
     # Validate all replacements before touching disk; files that outgrow their sectors move to the end
@@ -262,6 +360,11 @@ def patch_iso(src_bin, out_bin, replacements, out_cue=None, fresh=True):
         return dir_cache[dsec]
 
     with open(out_bin, 'r+b') as of:
+        if ip_patched is not None:
+            for lba in range(len(ip_patched) // SECTOR_USER):
+                of.seek(lba * SECTOR_RAW)
+                of.write(encode_mode1_sector(lba, ip_patched[lba * SECTOR_USER:(lba + 1) * SECTOR_USER]))
+
         for key, ent, new_data, lba, sectors in staged:
             for i in range(sectors):
                 chunk = bytes(new_data[i * SECTOR_USER:(i + 1) * SECTOR_USER]).ljust(SECTOR_USER, b'\x00')

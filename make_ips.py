@@ -120,7 +120,8 @@ def build_saturn_bps(src_bin, out_dir, modes):
             mmap.mmap(sf.fileno(), 0, access=mmap.ACCESS_READ) as src:
         built_bin = os.path.join(td, 'track1.bin')
         for mode in modes:
-            saturn_iso.patch_iso(src_bin, built_bin, saturn_build.build(src_bin, logo_mode=mode))
+            saturn_iso.patch_iso(src_bin, built_bin, saturn_build.build(src_bin, logo_mode=mode),
+                                 region=saturn_iso.REGION_FREE)
             with open(built_bin, 'rb') as bf, mmap.mmap(bf.fileno(), 0, access=mmap.ACCESS_READ) as dst:
                 patch = bps.encode(src, dst)
             _, _, src_crc, crc = bps.header(patch)

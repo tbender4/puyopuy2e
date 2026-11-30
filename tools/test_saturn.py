@@ -794,8 +794,84 @@ def test_real_disc():
     print('PASS Milestone A+B+C Saturn build (3/3 logo modes, SH-2 text/12 tuts, 23 H_PUYODT UIs, START!, caps)')
 
 
+def test_ip_region():
+    assert saturn_iso.normalize_regions('uj') == 'JU'
+    assert saturn_iso.normalize_regions('jtuu') == 'JTU'
+    for bad in ('', ' ', 'X', 'JX'):
+        try:
+            saturn_iso.normalize_regions(bad)
+            raise AssertionError(f'accepted bad region {bad!r}')
+        except ValueError:
+            pass
+
+    # Synthetic 3-sector IP.BIN (2 original regions JT, one mov.l literal pool entry at 0x0e44 -> 0x06002e48)
+    ip = bytearray(0x1800)
+    ip[0:15] = b'SEGA SEGASATURN'
+    ip[0x0040:0x0050] = b'JT              '
+    struct.pack_into('>I', ip, 0x00E0, 0x1800)
+    ip[0x0E00:0x0E20] = saturn_iso._AREA_BRA + saturn_iso._AREA_MAP['J']
+    ip[0x0E20:0x0E40] = saturn_iso._AREA_BRA + saturn_iso._AREA_MAP['T']
+    struct.pack_into('>H', ip, 0x0E40, 0xD000)         # mov.l @(0,PC),r0 -> 0x0e44
+    struct.pack_into('>I', ip, 0x0E44, 0x06002E48)     # relocated pointer inside SYS_INIT
+    struct.pack_into('>H', ip, 0x0E48, 0xD100)         # mov.l @(0,PC),r1 -> 0x0e4c
+    struct.pack_into('>I', ip, 0x0E4C, 0x06002000)     # fixed IP base (must NOT move)
+
+    rf = saturn_iso.patch_ip_region(bytes(ip))
+    assert rf[0x0040:0x0050] == b'JTUBKAEL        '
+    assert struct.unpack_from('>I', rf, 0x0F04)[0] == 0x06002F08
+    assert struct.unpack_from('>I', rf, 0x0F0C)[0] == 0x06002000
+    assert saturn_iso.patch_ip_region(rf, 'JT') == bytes(ip)
+
+    us = saturn_iso.patch_ip_region(bytes(ip), 'U')
+    assert us[0x0040:0x0050] == b'U               '
+    assert us[0x0E00:0x0E20] == saturn_iso._AREA_BRA + saturn_iso._AREA_MAP['U']
+    assert struct.unpack_from('>I', us, 0x0E24)[0] == 0x06002E28
+    assert saturn_iso.patch_ip_region(us, 'JT') == bytes(ip)
+
+    full_ip = bytearray(ip)
+    full_ip[0x17FF] = 1
+    try:
+        saturn_iso.patch_ip_region(bytes(full_ip))
+        raise AssertionError('accepted IP.BIN without trailing padding')
+    except ValueError:
+        pass
+
+    # Verify patch_iso(..., region=...) writes valid Mode 1/2352 sectors 0..2 and --fast overlays cleanly
+    with tempfile.TemporaryDirectory() as td:
+        src_bin = os.path.join(td, 'src.bin')
+        out_bin = os.path.join(td, 'out.bin')
+        _make_mini_iso(src_bin, os.path.join(td, 'src.cue'), os.path.join(td, 'src2.bin'), [('A.BIN', b'A' * 10)])
+        with open(src_bin, 'r+b') as f:
+            for lba in range(3):
+                f.seek(lba * saturn_iso.SECTOR_RAW)
+                f.write(saturn_iso.encode_mode1_sector(lba, bytes(ip[lba * 2048:(lba + 1) * 2048])))
+        saturn_iso.patch_iso(src_bin, out_bin, {}, region=saturn_iso.REGION_FREE)
+        with open(out_bin, 'rb') as f:
+            for lba in range(3):
+                f.seek(lba * saturn_iso.SECTOR_RAW)
+                raw = f.read(saturn_iso.SECTOR_RAW)
+                assert saturn_iso.verify_mode1_sector(lba, raw)
+            assert saturn_iso._read_sector_user(f, 0)[0x0040:0x0050] == b'JTUBKAEL        '
+        saturn_iso.patch_iso(src_bin, out_bin, {}, fresh=False, region='U')
+        with open(out_bin, 'rb') as f:
+            assert saturn_iso._read_sector_user(f, 0)[0x0040:0x0050] == b'U               '
+
+    # Real disc IP.BIN round-trip
+    if os.path.isfile(SATURN_BIN):
+        with open(SATURN_BIN, 'rb') as f:
+            orig_ip = b''.join(saturn_iso._read_sector_user(f, lba) for lba in range(3))
+        rf_real = saturn_iso.patch_ip_region(orig_ip, saturn_iso.REGION_FREE)
+        assert rf_real[0x0040:0x0050] == b'JTUBKAEL        '
+        assert rf_real[0x0050:0x0060] == orig_ip[0x0050:0x0060]  # peripherals untouched
+        for i, (_, label) in enumerate(saturn_iso.SATURN_AREAS):
+            assert rf_real[0x0E00 + i * 32:0x0E00 + (i + 1) * 32] == saturn_iso._AREA_BRA + label
+        assert saturn_iso.patch_ip_region(rf_real, 'JT') == orig_ip
+    print('PASS Saturn IP.BIN region-free patching and relocation')
+
+
 if __name__ == '__main__':
     test_mode1_and_iso_patcher()
+    test_ip_region()
     test_lzss_arch_and_vdp1_units()
     test_sh2_text_put_sim()
     test_saturn_ui_units()

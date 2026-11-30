@@ -49,6 +49,7 @@ default output `dist/saturn/`.
 
 ### Options
 - `--logo` picks the title logo as for the other versions (`no-red-puyos` default, `with-red-puyos`, `original`).
+- `--region` sets the `IP.BIN` region letters from `JTUBKAEL` (default: `JTUBKAEL`, region-free).
 - `--fast` overlays onto an existing output Track 1 instead of copying 606 MB.
 
 ## What is translated
