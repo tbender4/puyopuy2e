@@ -534,21 +534,9 @@ def apply_demo_g01_nomi(tiles, tmap):
     """Translate High Score (BEST RECORDS) right-window Nomi 'やった'/'ばたんきゅー' to 'YAY!'/'OH NO!'."""
     assert len(tiles) == 51 * 32 and len(tmap) == 53 * 2 and not any(tiles[0x16 * 32:0x17 * 32])
 
-    def _banner(lines, shades):
-        img = [[0] * 48 for _ in range(32)]
-        for y0, mask in lines:
-            mw, mh = len(mask[0]), len(mask)
-            x0 = (48 - mw) // 2
-            for y, row in enumerate(mask):
-                c = shades[min(len(shades) - 1, y * len(shades) // mh)]
-                for x, v in enumerate(row):
-                    if v:
-                        img[y0 + y][x0 + x] = c
-        return labels.ring(img, 1, set(shades))
-
     m_yay = [a + [0, 0] + b for a, b in zip(labels.scaled_mask('YAY', 10, 20, 2), labels.scaled_mask('!', 4, 20, 0))]
-    yay_img = _banner([(6, m_yay)], (13, 11, 10, 9, 8))
-    ko_img = _banner(zip((1, 17), labels.oh_no_masks(12, 13, 2, 4)), (15, 6, 5, 4, 3))
+    yay_img = labels.gloss_lines(48, 32, [(6, m_yay)], 10, 13, 8)
+    ko_img = labels.nomi_oh_no_img()
 
     # Preserve tile 0 (flea dot), tiles 1..3 & 0x32 (4 directional arrows), and blank tile 0x16
     pool = [t for t in range(0x04, 0x32) if t != 0x16]

@@ -280,16 +280,14 @@ def apply_here(streams):
                     im6[yy][x] = 8
                     break
     put_pair(im6, 0x04, 0x14, 4)
-    put_pair(render("YAY!", 48, 24, 8, 1, shine=0xd), 0x1c, 0x28, 3)
-
-    im8 = [[0] * 48 for _ in range(32)]
-    for y0, m in zip((1, 17), oh_no_masks(12, 13, 2, 4)):
-        x0 = (48 - len(m[0])) // 2
-        for y, row in enumerate(m):
-            for x, v in enumerate(row):
-                if v:
-                    im8[y0 + y][x0 + x] = 6 if y < 8 else 5
-    put_pair(ring(im8, 1, {5, 6}), 0x2e, 0x3e, 4)
+    im7 = render("YAY!", 48, 24, 4, 1, shine=0xf)
+    for x in range(48):
+        for y in range(23, -1, -1):
+            if im7[y][x] == 4:
+                im7[y][x] = 8
+                break
+    put_pair(im7, 0x1c, 0x28, 3)
+    put_pair(nomi_oh_no_img(), 0x2e, 0x3e, 4)
 
     # 3. Center-panel Nomi animations & Tower box (0x0a5a1e, 0x0a5ce6, 0x0a602d)
     t_idle, t_win, m_box = streams.get(0xa5a1e), streams.get(0xa5ce6), streams.get(0xa602d)
@@ -473,6 +471,32 @@ def oh_no_masks(width, height, gap, bang_w, gap_no=None):
     g = gap if gap_no is None else gap_no
     m_no = [a + [0, 0] + b for a, b in zip(scaled_mask("NO", width, height, g), scaled_mask("!", bang_w, height, 0))]
     return scaled_mask("OH", width, height, gap), m_no
+
+
+def gloss_lines(width, height, lines, body, hi, sh, outline=1):
+    """Centre (y0, mask) rows into width x height, shade with solid body, 1 px top gloss,
+    1 px bottom shadow, and outline."""
+    mask = [[0] * width for _ in range(height)]
+    for y0, m in lines:
+        x0 = (width - len(m[0])) // 2
+        for y, row in enumerate(m):
+            for x, v in enumerate(row):
+                if v:
+                    mask[y0 + y][x0 + x] = 1
+    img = [[body if mask[y][x] else 0 for x in range(width)] for y in range(height)]
+    for y in range(height):
+        for x in range(width):
+            if mask[y][x]:
+                if y == 0 or not mask[y - 1][x]:
+                    img[y][x] = hi
+                elif y == height - 1 or not mask[y + 1][x]:
+                    img[y][x] = sh
+    return ring(img, outline, {body, hi, sh})
+
+
+def nomi_oh_no_img():
+    """48x32 Nomi 'OH / NO!' sprite: solid light blue (6), top gloss (15), bottom shadow (5), outlined (1)."""
+    return gloss_lines(48, 32, zip((1, 17), oh_no_masks(12, 13, 2, 4)), 6, 15, 5)
 
 
 def ring(img, colour, inside):
