@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Stdlib-only self-test for the Mega Drive Puyo Puyo 2 English builder (blocks Pillow)."""
+"""Stdlib-only self-test for the Mega Drive Puyo Puyo 2 English builder (blocks Pillow).
+usage: test_build_md.py [LINK_ROM]   (also checks the translation of a puyo2mdlink 4P link ROM)"""
 import os, struct, sys, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,3 +43,22 @@ for mode in logo.MODES:
     print('PASS %-15s CRC32=%08x checksum=%04x' % (mode, crc, hdr_csum))
 
 print('All %d Mega Drive builds passed (stdlib-only).' % len(logo.MODES))
+
+# Optional: a 4P link ROM built by puyo2mdlink from the same ROM. Its translation must keep every
+# byte the link changed except its GAME OPTION credit, and match the plain English build elsewhere.
+if len(sys.argv) > 1:
+    m = make_puyopuy2e_md
+    link = open(sys.argv[1], 'rb').read()
+    assert m.is_link(link), 'not a 4P link ROM'
+    en = bytes(md_build.build(orig))
+    out = bytes(md_build.build(m.drop_link_credit(link)))
+    copy = struct.unpack_from('>I', link, m.OPTION_LIST)[0]
+    credit = set(range(m.OPTION_DRAW, m.OPTION_DRAW + 6)) | set(range(m.OPTION_LIST, m.OPTION_LIST + 4)) | set(range(copy, link.index(0xff, copy) + 1))
+    want = bytearray(en)
+    for i in range(len(orig)):
+        if link[i] != orig[i] and i not in credit:
+            want[i] = link[i]
+    md_build.update_md_checksum(want)
+    bad = next((i for i in range(len(out)) if out[i] != want[i]), None)
+    assert bad is None, '4P link: unexpected byte at %06x' % bad
+    print('PASS 4P link       CRC32=%08x' % zlib.crc32(out))

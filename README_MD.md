@@ -48,6 +48,17 @@ next to the input.
 ### Logo Customization
 - `--logo` picks the title logo as for the other versions (`no-red-puyos` default, `with-red-puyos`, `original`).
 
+### 4P Link
+[puyo2mdlink](https://github.com/tbender4/puyo2mdlink) adds four-player link play over the EXT port.
+Give the script the ROM it builds to translate it:
+
+```sh
+python3 make_puyopuy2e_md.py puyo2_link.md [OUT_ROM]
+```
+
+The default output is `Puyo Puyo 2 (English) (v1.1) [4P Link].md` next to the input.
+puyo2mdlink is still changing, so there is no patch for this one in the releases.
+
 ## What is translated
 
 ### Shared with the arcade and Saturn versions
