@@ -547,10 +547,8 @@ def apply_demo_g01_nomi(tiles, tmap):
         tiles[t * 32:(t + 1) * 32] = bytes(32)
 
 
-def apply_demo_g02_start(tiles, tmap):
-    """Replace Tsuu Character Select 12x5 Japanese 'すたぁと！' with 'START!' inside tiles 0x19..0x4f."""
-    assert len(tiles) >= 0x50 * 32 and len(tiles) % 32 == 0 and not any(tiles[:32])
-    assert len(tmap) == 12 * 5 * 2
+def start_img():
+    """the Tsuu Character Select 'START!' (96x40), in place of 'すたぁと！' (the PlayStation's is the same art)"""
     m_word = labels.scaled_mask('START', 13, 24, 2)
     m_bang = labels.scaled_mask('!', 4, 24, 0)
     m = [a + [0, 0] + b for a, b in zip(m_word, m_bang)]
@@ -576,8 +574,14 @@ def apply_demo_g02_start(tiles, tmap):
         for x in range(95):
             if img[y][x] and not img[y + 1][x + 1]:
                 shadow[y + 1][x + 1] = 14
-    img = shadow
+    return shadow
 
+
+def apply_demo_g02_start(tiles, tmap):
+    """Replace Tsuu Character Select 12x5 Japanese 'すたぁと！' with 'START!' inside tiles 0x19..0x4f."""
+    assert len(tiles) >= 0x50 * 32 and len(tiles) % 32 == 0 and not any(tiles[:32])
+    assert len(tmap) == 12 * 5 * 2
+    img = start_img()
     pool = list(range(0x19, 0x50))  # 55 exclusive tiles (preserves bg 0x01..0x18 & portraits 0x50..0x19c)
     _pack_img(tiles, tmap, 0, 12, 5, img, pool, {bytes(32): 0})
     for t in pool:

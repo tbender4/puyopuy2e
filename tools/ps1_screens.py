@@ -8,7 +8,7 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import struct
 from collections import Counter, defaultdict
-import font, labels
+import font, labels, md_screens, saturn_ui
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -267,6 +267,70 @@ LEVEL = [
 ]
 LEVEL_OUTLINE = [None, 1, 1, 1, 1, 1, 1, 1, None, None, 1, 1]  # the save data screens are plain
 
+def map_img(pat, tbl, k):
+    """the pixels of map k"""
+    off, w, h = maps(tbl)[k]
+    cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
+    px = lambda c, x, y: pat[4 + ((c >> 8) + HALF * (c & 1) + y) * 120 + ((c & 0xfe) + x) // 2] >> 4 * (x & 1) & 15
+    return [[px(cells[y // 16 * w + x // 16], x % 16, y % 16) for x in range(16 * w)] for y in range(16 * h)]
+
+
+def changed_cells(old, new):
+    """image lines for the 16x16 cells of new that differ from old"""
+    tile = lambda img, x, y: [row[x:x + 16] for row in img[y:y + 16]]
+    return [(x, y, tile(new, x, y), 0) for y in range(0, len(new), 16) for x in range(0, len(new[0]), 16)
+            if tile(new, x, y) != tile(old, x, y)]
+
+
+def pick_rival(pat, tbl):
+    """GM/MENU.DAT entries 0 (PAT) and 1 (TBL): map 5 is the tower's 相手を / えらんでね, the arcade art (48 px at
+    x 24 over 80 px at x 8, same palette): PICK / YOUR RIVAL as on the arcade and Mega Drive"""
+    old = map_img(pat, tbl, 5)
+    new = [row[:] for row in old]
+    for (x, y, w), word in zip(((24, 0, 48), (8, 16, 80)), labels.PICK):
+        for k, row in enumerate(labels.render(word, w, 16, 8, 7, shine=0xd)):
+            new[y + k][x:x + w] = row
+    return [[]] * 5 + [changed_cells(old, new)]
+
+
+def here(spr, k, fill, colour):
+    """the Nomi portrait ここにいる (record k, 24x24) as on the arcade: I'M / HERE; its arrow starts on row 18"""
+    d = bytearray(spr)
+    rec = spr_records(d)[k]
+    img = spr_get(d, rec)
+    labels.here_draw(img, fill, colour, {(x, 18) for x in range(24)})
+    spr_put(d, rec, img)
+    return bytes(d)
+
+
+def start(spr):
+    """GM/MENU.DAT entry 9 (SPR): the Tsuu Character Select すたぁと！, Saturn's START! (the same 96x40 art)"""
+    d = bytearray(spr)
+    spr_put(d, spr_records(d)[0], saturn_ui.start_img())
+    return bytes(d)
+
+
+# GM/MENU.DAT entries 10 (PAT) and 11 (TBL): Mode Select, the Mega Drive / Saturn header and mouths. The art is
+# the Mega Drive's with the same palette indices: the header 8 px right, each 80x48 mouth 8 px right and down.
+MODES = md_screens.MOUTH_LABELS + (('ENDLESS', 'PUYO'),)       # as on Saturn
+MOUTH_MAPS = ((2, 3, 4), (5, 6, 7), (8, 9, 10), (12, 13, 14))   # frames 0-2 of each mode; map 11: mouth shut
+
+
+def mode_select(pat, tbl):
+    """the Mode Select screens (image lines) for the original PAT and TBL"""
+    old = [map_img(pat, tbl, k) for k in range(len(maps(tbl)))]
+    new = [[row[:] for row in img] for img in old]
+    for y, row in enumerate(md_screens.mode_select_header()):
+        new[0][y][8:8 + len(row)] = row
+    template = [[row[8:88] for row in old[k][8:56]] for k in MOUTH_MAPS[2]]     # OPTIONS, as on Mega Drive
+    for ks, mouths in zip(MOUTH_MAPS, md_screens.mode_select_mouths(template, MODES)):
+        for f, (k, img) in enumerate(zip(ks, mouths)):
+            for r0, c0, cw, ch in md_screens.MOUTH_AREAS[f]:
+                for y in range(8 * r0, 8 * (r0 + ch)):
+                    new[k][8 + y][8 + 8 * c0:8 + 8 * (c0 + cw)] = img[y][8 * c0:8 * (c0 + cw)]
+    return [changed_cells(o, n) for o, n in zip(old, new)]
+
+
 # Sprites (.SPR): u32 group count (1 in OPT/); 16-byte records u8 w, h, u, v, u32 flags, u32 0, u32 offset of
 # the w*h 4 bpp pixels; a zero record (offset ffffffff) ends the group.
 def spr_records(d):
@@ -322,3 +386,16 @@ def apply_opt_sprites(hutuu, op_puyo):
     place(img, AAA_ITEM, 16, 0, 1)
     spr_put(o, recs[4], img)
     return bytes(h), bytes(o)
+
+
+def rule_select(spr):
+    """GM/MENU.DAT entry 22 (SPR) in English: the Mega Drive header (264x24: records 0 and 1, 240 + 24 px wide) and
+    the six rule lines (records 2-7, 144x16: the Mega Drive's 18x2 tiles), same palette"""
+    d = bytearray(spr)
+    recs = spr_records(d)
+    hdr = md_screens.rule_select_header()
+    spr_put(d, recs[0], [row[:240] for row in hdr])
+    spr_put(d, recs[1], [row[240:] for row in hdr])
+    for rec, (_, text) in zip(recs[2:8], md_screens.SPECIAL_RULES):
+        spr_put(d, rec, md_screens.render_rule_line_md(text, 18))
+    return bytes(d)

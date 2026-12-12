@@ -251,14 +251,18 @@ def here_icon(tiles, order, fill, colour):
             cell = gfx.tile_get(tiles, t)
             for y in range(8):
                 img[ty * 8 + y][tx * 8:tx * 8 + 8] = cell[y]
+    here_draw(img, fill, colour, {(11, 17), (12, 17), (10, 18), (11, 18), (12, 18)})
+    put_tiles(tiles, img, order)
+
+
+def here_draw(img, fill, colour, keep):
+    """I'M / HERE on a 24x24 Nomi portrait: rows 2-18, columns 2-21 filled but for the pixels in keep (the arrow)"""
     for y in range(2, 19):
         for x in range(2, 22):
-            if (y == 17 and x in (11, 12)) or (y == 18 and x in (10, 11, 12)):
-                continue
-            img[y][x] = fill
+            if (x, y) not in keep:
+                img[y][x] = fill
     _draw_tiny(img, "I'M", 3, colour, outline=1)
     _draw_tiny(img, "HERE", 10, colour, outline=1)
-    put_tiles(tiles, img, order)
 
 
 def apply_here(streams):

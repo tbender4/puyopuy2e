@@ -237,23 +237,36 @@ def _draw_mouth_text(clean, cavity, lines, frame_idx):
     return out
 
 
+# The 8x8 tiles (row, column, columns, rows) of each 10x6-tile mouth frame that mode_select_mouths redraws
+MOUTH_AREAS = (((0, 1, 8, 1), (1, 0, 10, 5)), ((1, 1, 8, 4),), ((1, 1, 8, 3),))
+
+
+def mode_select_header():
+    """the English Mode Select header (264x24, Mega Drive palette; the PlayStation uses the same indices)"""
+    return remap(png.read(os.path.join(labels.ASSETS, 'md_choose_mode.png')), HEADER_REMAP)
+
+
+def rule_select_header():
+    """the English Rule Select header (264x24, Mega Drive palette; Saturn and the PlayStation use the same indices)"""
+    return remap(png.read(os.path.join(labels.ASSETS, 'choose_rule.png')), HEADER_REMAP)
+
+
+def mode_select_mouths(template, modes):
+    """[[frame 0, 1, 2] per mode]: 80x48 Carbuncle mouths with the English lines of each mode, drawn on the
+    cleaned mouth of the 3 template frames (Mega Drive palette; the PlayStation art is the same)"""
+    clean = [_mouth_cavity_and_erase(blk, f) for f, blk in enumerate(template)]
+    return [[_draw_mouth_text(*clean[f], lines, f) for f in range(3)] for lines in modes]
+
+
 def patch_mode_select(tiles, tmap, modes, blank, template_base=0x552):
     """Patch Mode Select header (33x3 at 0x000) and animated Carbuncle mouths for `modes`."""
-    hdr = remap(png.read(os.path.join(labels.ASSETS, 'md_choose_mode.png')), HEADER_REMAP)
-    templates = [_mouth_cavity_and_erase(gfx.block_pixels(tiles, tmap, template_base + f * 0x78, 10, 6, 10), f)
-                 for f in range(3)]
-    blocks = [(0x000, 33, 3, hdr, None)]
-    for base, lines in modes:
-        for f in range(3):
-            off = base + f * 0x78
-            clean, cavity = templates[f]
-            img = _draw_mouth_text(clean, cavity, lines, f)
-            crop = lambda r0, c0, cw, ch: [row[c0 * 8:(c0 + cw) * 8] for row in img[r0 * 8:(r0 + ch) * 8]]
-            if f == 0:
-                blocks.append((off + 2, 8, 1, crop(0, 1, 8, 1), 10))
-                blocks.append((off + 20, 10, 5, crop(1, 0, 10, 5), 10))
-            else:  # f1 4 rows, f2 3 rows
-                blocks.append((off + 22, 8, 5 - f, crop(1, 1, 8, 5 - f), 10))
+    template = [gfx.block_pixels(tiles, tmap, template_base + f * 0x78, 10, 6, 10) for f in range(3)]
+    blocks = [(0x000, 33, 3, mode_select_header(), None)]
+    for (base, _), imgs in zip(modes, mode_select_mouths(template, [lines for _, lines in modes])):
+        for f, img in enumerate(imgs):
+            for r0, c0, cw, ch in MOUTH_AREAS[f]:
+                crop = [row[c0 * 8:(c0 + cw) * 8] for row in img[r0 * 8:(r0 + ch) * 8]]
+                blocks.append((base + f * 0x78 + 2 * (10 * r0 + c0), cw, ch, crop, 10))     # 2 bytes a map entry
     gfx.replace_blocks(tiles, tmap, blocks, blank=blank)
 
 
@@ -278,7 +291,7 @@ def apply_p2_join(streams):
 
 def apply_special_rules(streams):
     # 2P Special Rule Select header (0x103017 @ 0x8c0, 33x3, tiles 0x1031bf)
-    hdr = remap(png.read(os.path.join(labels.ASSETS, 'choose_rule.png')), HEADER_REMAP)
+    hdr = rule_select_header()
     gfx.replace_block(streams.get(0x1031bf), streams.get(0x103017), 0x8c0, 33, 3, hdr)
     # 6 rule descriptions (0x103a20 @ 0x000..0x1af, 18x2 each, tiles 0x103de2).
     # Use blank=0x80 (empty in 0x103de2 and >= 0x78, outside 0x1031bf's 120-tile VRAM range).

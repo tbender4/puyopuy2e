@@ -88,8 +88,10 @@ with open(src, 'rb') as f:
                repl[name + '.PAT'], repl[name + '.TBL'], screens, outline) for name, screens, outline in ps1_build.SCREENS]
     for name, specs in ps1_build.ARCHIVE_SCREENS.items():
         old = ps1_iso.read_file(f, name, entries)
-        checks += [('%s %d' % (name, k), *(ps1_lz.entry(a, k + i) for a in (old, repl[name]) for i in (0, 1)), lines, outline)
-                   for k, lines, outline in specs]
+        for k, lines, outline in specs:
+            opat, otbl = ps1_lz.entry(old, k), ps1_lz.entry(old, k + 1)
+            checks.append(('%s %d' % (name, k), opat, otbl, ps1_lz.entry(repl[name], k), ps1_lz.entry(repl[name], k + 1),
+                           lines(opat, otbl) if callable(lines) else lines, outline))
 for name, opat, otbl, pat, tbl, screens, outline in checks:
     outlines = outline if isinstance(outline, list) else [outline] * len(screens)
     height = 16 * ((struct.unpack_from('<I', pat)[0] + 14) // 15)
@@ -129,3 +131,16 @@ for d, k, word, x, y in checks:
     x = len(img[0]) - len(t[0]) if x is None else x       # None: right-aligned
     assert [r[x:x + len(t[0])] for r in img[y:y + 16]] == t, word
 print('PASS OPT sprites: the nuisance values and OPTION items are English, the hearts kept')
+
+# 5. archive sprites: only the records the English replaces change
+expected = {'GM/MENU.DAT': {4: {3}, 8: {9}, 9: {0}, 22: {0, 1, 2, 3, 4, 5, 6, 7}}}   # Nomi, START!, rule select
+for name, specs in ps1_build.ARCHIVE_SPRITES.items():
+    with open(src, 'rb') as f:
+        old = ps1_iso.read_file(f, name, entries)
+    for k, _ in specs:
+        o, n = ps1_lz.entry(old, k), ps1_lz.entry(repl[name], k)
+        recs = ps1_screens.spr_records(o)
+        assert recs == ps1_screens.spr_records(n) and len(o) == len(n), (name, k)
+        changed = {i for i, r in enumerate(recs) if ps1_screens.spr_get(o, r) != ps1_screens.spr_get(n, r)}
+        assert changed == expected[name][k], (name, k, changed)
+print('PASS archive sprites: only the records with Japanese text replaced')

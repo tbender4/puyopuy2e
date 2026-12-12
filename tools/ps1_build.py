@@ -39,7 +39,14 @@ SFONT = 'OPT/SFONT.DAT'
 SCREENS = (('OPT/ERR', ps1_screens.ERR, None),     # memory card messages: white text
            ('OPT/EDIT', ps1_screens.EDIT, 1),   # rule editor: outlined text
            ('OPT/AAA', ps1_screens.AAA, None))  # Act Against AIDS message page
-ARCHIVE_SCREENS = {'GM/MENU.DAT': ((24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE),)}    # (PAT entry, lines, outlines); the TBL is the next entry
+# {archive: (PAT entry, lines or a function of the original PAT and TBL giving them, outlines)}; the TBL is the
+# entry after its PAT
+ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
+                                   (10, ps1_screens.mode_select, None),
+                                   (24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE))}
+ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa)),     # Nomi portraits: tower,
+                                   (8, lambda d: ps1_screens.here(d, 9, 7, 0xc)),     # Tsuu select palette
+                                   (9, ps1_screens.start), (22, ps1_screens.rule_select))}    # {archive: (SPR entry, function of it)}
 OPTION_LISTS = (0x78a80, 0x78cf0)
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
 
@@ -126,11 +133,12 @@ def build(src_bin):
             pat, tbl = ps1_screens.apply(ps1_iso.read_file(f, name + '.PAT', entries),
                                          ps1_iso.read_file(f, name + '.TBL', entries), lines, outline)
             screens.update({name + '.PAT': pat, name + '.TBL': tbl})
-        for name, specs in ARCHIVE_SCREENS.items():
+        for name in {**ARCHIVE_SCREENS, **ARCHIVE_SPRITES}:
             arc = ps1_iso.read_file(f, name, entries)
-            new = {}
-            for k, lines, outline in specs:     # the TBL is the entry after its PAT
-                new[k], new[k + 1] = ps1_screens.apply(ps1_lz.entry(arc, k), ps1_lz.entry(arc, k + 1), lines, outline)
+            new = {k: fn(ps1_lz.entry(arc, k)) for k, fn in ARCHIVE_SPRITES.get(name, ())}
+            for k, lines, outline in ARCHIVE_SCREENS.get(name, ()):
+                pat, tbl = ps1_lz.entry(arc, k), ps1_lz.entry(arc, k + 1)
+                new[k], new[k + 1] = ps1_screens.apply(pat, tbl, lines(pat, tbl) if callable(lines) else lines, outline)
             screens[name] = ps1_lz.repack(arc, new)
         screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))

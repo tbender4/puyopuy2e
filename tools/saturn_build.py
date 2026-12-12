@@ -10,7 +10,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'font'))
 sys.path.insert(0, os.path.join(ROOT, 'text'))
-import font, game_arts, gfx, labels, levels, logo, md_screens, menu_credits, png, saturn_arch, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui, script_en, text, titles
+import font, game_arts, gfx, labels, levels, logo, md_screens, menu_credits, saturn_arch, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui, script_en, text, titles
 
 RAM_BASE = 0x06008000
 TEXT_PUT = 0x009488
@@ -453,7 +453,7 @@ def _apply_yay(prog, chunk):
 
 
 def _apply_special_rules(hdr_map, hdr_tiles, rule_map, rule_tiles):
-    hdr = md_screens.remap(png.read(os.path.join(labels.ASSETS, 'choose_rule.png')), md_screens.HEADER_REMAP)
+    hdr = md_screens.rule_select_header()
     gfx.replace_block(hdr_tiles, hdr_map, 0x8c0, 33, 3, hdr)
     # 0x9c is empty, >= 0x78 (outside header tileset), and unreferenced in rule_map so it never enters the pool
     blocks = [(off, 18, 2, md_screens.render_rule_line_md(txt, 18), 18) for off, txt in md_screens.SPECIAL_RULES]
