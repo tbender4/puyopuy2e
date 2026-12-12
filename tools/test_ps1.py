@@ -14,7 +14,7 @@ class BlockPIL:
 sys.meta_path.insert(0, BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import ps1_build, ps1_iso
+import ps1_build, ps1_iso, ps1_screens, saturn_ui
 from saturn_iso import SECTOR_RAW
 
 src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'ps1', 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin')
@@ -79,3 +79,19 @@ for (off, _), want in zip(ps1_build.TUT_REFS, (9, 3)):
             p += 4 if new[p + 1] == 0x0d else 2
     assert pages == want, 'tutorial script at 0x%x: %d pages' % (off, pages)
 print('PASS text: 12 English tutorial pages in 2 scripts')
+
+# 3. ERR: every text cell's 16x16 window shows its character pair (cells are pixel u/v into the sheet)
+pat, tbl = repl[ps1_build.ERR_PAT], repl[ps1_build.ERR_TBL]
+rows = (struct.unpack_from('<I', pat)[0] + 14) // 15
+px = lambda x, y: pat[4 + y * 120 + x // 2] >> 4 * (x & 1) & 15
+for (off, w, h), (row0, lines) in zip(ps1_screens.maps(tbl), ps1_screens.ERR_EN):
+    cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
+    assert all(c & 0xff <= 224 and not c & 1 and (c >> 8) + 16 <= rows * 16 for c in cells)
+    for i, line in enumerate(lines):
+        for j in range(0, len(line), 2):
+            p = line[j:j + 2].ljust(2)
+            if '○' in p:
+                continue
+            c, img = cells[(row0 + i) * w + ps1_screens.LEFT + j // 2], saturn_ui._render_line_img(p, 2)
+            assert all(px((c & 0xff) + x, (c >> 8) + y) == img[y][x] for y in range(16) for x in range(16)), p
+print('PASS ERR: every cell shows its text')

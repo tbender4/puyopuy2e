@@ -1,10 +1,10 @@
 """tools/ps1_build.py - Builds the English files for PlayStation Puyo Puyo Tsuu Ketteiban (SLPS-00530).
 
 So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
-spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font, and
-the menu credits on the OPTION pages."""
+spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
+the menu credits on the OPTION pages and the memory card messages (OPT/ERR)."""
 import os, struct, sys
-import font, menu_credits, ps1_iso, text
+import font, menu_credits, ps1_iso, ps1_screens, text
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
 import script_en
 
@@ -36,6 +36,7 @@ TUT_AT, TUT_END = 0xbb3c, 0xcc64
 # after its size; glyph c at x (c & 0x1f) * 8, y (c >> 7) * 8). The screen is not cleared between pages,
 # so the credits go into copies of those full-width lines; '%0' switches to palette 0 (PAGE UP/DOWN are 1).
 SFONT = 'OPT/SFONT.DAT'
+ERR_PAT, ERR_TBL = 'OPT/ERR.PAT', 'OPT/ERR.TBL'     # memory card messages (ps1_screens)
 OPTION_LISTS = (0x78a80, 0x78cf0)
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
 
@@ -117,7 +118,9 @@ def build(src_bin):
         entries = ps1_iso.parse_iso(f)
         exe = bytearray(ps1_iso.read_file(f, EXE, entries))
         sfont = ps1_iso.read_file(f, SFONT, entries)
+        err = ps1_screens.apply(ps1_iso.read_file(f, ERR_PAT, entries), ps1_iso.read_file(f, ERR_TBL, entries),
+                                ps1_screens.ERR_EN)
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
     sf = apply_credits(exe, sfont, at)
-    return {EXE: bytes(exe), FONT_FILE: fnt, SFONT: sf}
+    return {EXE: bytes(exe), FONT_FILE: fnt, SFONT: sf, ERR_PAT: err[0], ERR_TBL: err[1]}
