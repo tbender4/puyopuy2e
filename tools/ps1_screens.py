@@ -8,7 +8,7 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import struct
 from collections import Counter, defaultdict
-import labels, saturn_ui
+import font, labels
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -146,7 +146,7 @@ def sheet_rows(texts):
 def text_img(text, outline):
     """text in Spleen 8x16 (pixel 15), each glyph outlined in pixel outline inside its own 8 px, so any two
     neighbouring characters of a strip look the same as in a line"""
-    img = saturn_ui._render_line_img(text, len(text))
+    img = font.line_img(text)
     if outline:
         for k in range(len(text)):
             ring = labels.ring([row[8 * k:8 * k + 8] for row in img], outline, {15})
@@ -161,7 +161,7 @@ def _cell(x, y):
     return (y - HALF) << 8 | x | 1 if y >= HALF else y << 8 | x
 
 
-def apply(pat, tbl, screens, outline=None):
+def apply(pat, tbl, screens, outline):
     """(new PAT, new TBL): the screens' lines drawn from strips; the tiles still used elsewhere kept"""
     ms = maps(tbl)
     assert len(screens) == len(ms), 'one screen per map'
@@ -232,3 +232,4 @@ def apply(pat, tbl, screens, outline=None):
         struct.pack_into('<%dH' % (w * h), new_tbl, off, *cells)
     assert len(new_pat) == len(pat), 'the sheet changed size'
     return bytes(new_pat), bytes(new_tbl)
+

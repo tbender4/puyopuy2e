@@ -36,3 +36,9 @@ def font():
     out[ord('{')] = bytes(BRACKET_OPEN)
     out[ord('}')] = bytes(BRACKET_CLOSE)
     return out
+
+
+def line_img(text, colour=15):
+    """text in Spleen 8x16: 16 rows of 8 px per character, colour on 0"""
+    g = font()
+    return [[colour * (g[ord(ch)][y] >> (7 - x) & 1) for ch in text for x in range(8)] for y in range(16)]
