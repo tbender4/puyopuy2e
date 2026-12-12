@@ -21,6 +21,17 @@ TITLES = ["BASIC CONTROLS", "GAME OVER", "CHAIN ATTACKS", "NUISANCE PUYO",
           "OFFSETTING", "ALL CLEAR", "JOINING IN", "QUICK TURN"]
 
 
+def title_img(title):
+    """a title as the arcade shows it, 176x16: centred in 22 columns of 8 px, title_font capitals in colour 2
+    (the PlayStation's title maps are the same)"""
+    img = [[0] * 8 * WIDTH for _ in range(16)]
+    for col, ch in enumerate(title.center(WIDTH)):
+        if ch != ' ':
+            for y, row in enumerate(title_font.glyph(ch)):
+                img[y][8 * col:8 * col + 8] = [COLOUR * v for v in row]
+    return img
+
+
 def apply(streams, blank=BLANK):
     tiles = streams.get(TILE_STREAM)
     tmap = streams.get(MAP_STREAM)

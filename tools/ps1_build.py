@@ -43,7 +43,9 @@ SCREENS = (('OPT/ERR', ps1_screens.ERR, None),     # memory card messages: white
 # entry after its PAT
 ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
                                    (10, ps1_screens.mode_select, None),
-                                   (24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE))}
+                                   (24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE)),
+                   'GM/OVER.DAT': ((0, ps1_screens.continue_prompt, None), (5, ps1_screens.record_modes, None)),
+                   'OP/DEMO.DAT': ((20, ps1_screens.tutorial_titles, None),)}
 ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa)),     # Nomi portraits: tower,
                                    (8, lambda d: ps1_screens.here(d, 9, 7, 0xc)),     # Tsuu select palette
                                    (9, ps1_screens.start), (22, ps1_screens.rule_select),

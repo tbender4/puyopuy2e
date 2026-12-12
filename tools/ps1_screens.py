@@ -8,7 +8,7 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import struct
 from collections import Counter, defaultdict
-import font, labels, md_screens, saturn_ui
+import font, labels, md_screens, saturn_ui, titles
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -361,6 +361,43 @@ def level_cards(spr):
         saturn_ui.stamp_card(img, saturn_ui.render_card_word(word, w, 13, 1, shades), 4)
         spr_put(d, rec, img)
     return bytes(d)
+
+
+def continue_prompt(pat, tbl):
+    """GM/OVER.DAT entries 0 (PAT) and 1 (TBL): map 4 is the arcade's コンティニューするかい？ (192x16, white 15
+    outlined 1): CONTINUE? as there"""
+    old = map_img(pat, tbl, 4)
+    return [[]] * 4 + [changed_cells(old, labels.render(labels.CONTINUE, 192, 16, 15, 1))]
+
+
+RECORD_MODES = ('1 PLAYER PUYO', 'ENDLESS PUYO')      # BEST RECORDS: ひとりでぷよぷよ, とことんぷよぷよ (Mode Select's)
+
+
+def record_modes(pat, tbl):
+    """GM/OVER.DAT entries 5 (PAT) and 6 (TBL): maps 1 and 2 are the BEST RECORDS mode labels, carved in a 32-px
+    stone texture (128x32, the text on rows 8-23): those rows get the screen's stone (map 0, a clean 32x32 block
+    at 96, 32), the English is carved in the Japanese colours. Both end at x 124, so their PUYO tiles are
+    the same ones, like the Japanese ぷよぷよ (the sheet has no tile to spare)"""
+    screen = map_img(pat, tbl, 0)
+    stone = [row[96:128] * 4 for row in screen[32:64]]
+    out = [[]]
+    for k, word in zip((1, 2), RECORD_MODES):
+        old = map_img(pat, tbl, k)
+        new = old[:8] + stone[8:24] + old[24:]          # rows 24-31 keep the frame's cracks
+        img = labels.render(word, 128, 16, 0xc, 8, shine=0xf)
+        shift = 123 - max(x for row in img for x, v in enumerate(row) if v)     # the last ink column on 123
+        assert shift >= 0, word
+        for y, row in enumerate(img):
+            row = ([0] * shift + row)[:128]
+            new[8 + y] = [v or new[8 + y][x] for x, v in enumerate(row)]
+        out.append(changed_cells(old, new))
+    return out
+
+
+def tutorial_titles(pat, tbl):
+    """OP/DEMO.DAT entries 20 (PAT) and 21 (TBL): maps 1-8 are the attract tutorial's …のひみつ titles, drawn like
+    the arcade's (titles.TITLES, in the same order)"""
+    return [[]] + [changed_cells(map_img(pat, tbl, k), titles.title_img(t)) for k, t in enumerate(titles.TITLES, 1)]
 
 
 def start(spr):
