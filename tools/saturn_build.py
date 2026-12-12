@@ -390,10 +390,7 @@ def _apply_credits(prog, hp, at):
         if 1 <= w <= 3:
             struct.pack_into('>H', tmap, i, w - 1 + CREDIT_SPARE)
     for k, icon in enumerate(menu_credits.ICONS):
-        pix = menu_credits.pixels(icon)
-        if k == 2:
-            pix = [[CREDIT_RED if v == menu_credits.FILL else v for v in row] for row in pix]
-        gfx.tile_put(tiles, 1 + k, pix)
+        gfx.tile_put(tiles, 1 + k, menu_credits.pixels(icon, CREDIT_RED if k == 2 else menu_credits.FILL))
     lines = []
     for k, handle in enumerate(menu_credits.HANDLES):
         lines.append(bytes([0, 0, CREDIT_COL, CREDIT_ROW + k]) + struct.pack('>I', at))

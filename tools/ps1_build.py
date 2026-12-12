@@ -1,9 +1,10 @@
 """tools/ps1_build.py - Builds the English files for PlayStation Puyo Puyo Tsuu Ketteiban (SLPS-00530).
 
 So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
-spelling, as on Saturn, the memory card title, and the 12 tutorial pages in the Spleen 8x16 font."""
+spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font, and
+the menu credits on the OPTION pages."""
 import os, struct, sys
-import font, ps1_iso, text
+import font, menu_credits, ps1_iso, text
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
 import script_en
 
@@ -28,6 +29,15 @@ ENGINE = (
 # English in the profile script, which the PS1 never shows (as on Saturn)
 TUT_REFS = ((0x2ba9c, 0x8002c466), (0x2c004, 0x8002c762))
 TUT_AT, TUT_END = 0xbb3c, 0xcc64
+
+# Credits (menu_credits) on OPTION 1 and 2, rows 24-26 from column 28 (below the AAA message, beside PAGE
+# UP/DOWN). The pages' line lists (8 bytes: 0, palette, column, row, string) draw full-width lines through
+# 0x80055158, which maps bytes 'e' 'f' 'g' to glyphs 0x94-0x96, free in SFONT.DAT (a 240x16 4 bpp image
+# after its size; glyph c at x (c & 0x1f) * 8, y (c >> 7) * 8). The screen is not cleared between pages,
+# so the credits go into copies of those full-width lines; '%0' switches to palette 0 (PAGE UP/DOWN are 1).
+SFONT = 'OPT/SFONT.DAT'
+OPTION_LISTS = (0x78a80, 0x78cf0)
+CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
 
 # In-place same-length replacements in the EXE (file offsets; the old bytes are checked)
 PS1_STRINGS = (
@@ -72,7 +82,33 @@ def apply_text(exe, font_size):
         exe[at:at + len(rebuilt)] = rebuilt
         struct.pack_into('<II', exe, off, *lui_addiu_v0(RAM + at))
         at += len(rebuilt)
-    return bytes(fnt)
+    return bytes(fnt), at
+
+
+def apply_credits(exe, sfont, at):
+    """the icons into SFONT.DAT, the credit lines at `at` (exe offset); returns the new SFONT.DAT"""
+    img = bytearray(sfont)
+    for k, icon in enumerate(menu_credits.ICONS):
+        x0 = (0x94 + k & 0x1f) * 8
+        for y, row in enumerate(menu_credits.pixels(icon, CREDIT_RED if k == 2 else menu_credits.FILL)):
+            o = 4 + (8 + y) * 120 + x0 // 2
+            assert not any(img[o:o + 4]), 'SFONT.DAT glyph 0x%x is in use' % (0x94 + k)
+            img[o:o + 4] = bytes(row[x] | row[x + 1] << 4 for x in range(0, 8, 2))
+    n = 0
+    for lst in OPTION_LISTS:
+        for e in range(lst, exe.index(b'\xff\xff\xff\xff', lst), 8):
+            k = exe[e + 3] - CREDIT_ROW
+            if 0 <= k < 3:
+                src = struct.unpack_from('<I', exe, e + 4)[0] - RAM
+                line = bytes(exe[src:src + 36])
+                assert line[CREDIT_COL - 2:] == b' ' * 10, 'OPTION line at 0x%x is not free from column 28' % src
+                new = line[:CREDIT_COL - 2] + b'%0' + b'efg'[k:k + 1] + menu_credits.HANDLES[k].ljust(9) + b'\0'
+                assert at + len(new) <= TUT_END, 'credit lines: no room'
+                exe[at:at + len(new)] = new
+                struct.pack_into('<I', exe, e + 4, RAM + at)
+                at, n = at + len(new), n + 1
+    assert n == 6, 'expected rows 24-26 on both OPTION pages'
+    return bytes(img)
 
 
 def build(src_bin):
@@ -80,6 +116,8 @@ def build(src_bin):
     with open(src_bin, 'rb') as f:
         entries = ps1_iso.parse_iso(f)
         exe = bytearray(ps1_iso.read_file(f, EXE, entries))
+        sfont = ps1_iso.read_file(f, SFONT, entries)
     apply_strings(exe)
-    fnt = apply_text(exe, entries[FONT_FILE]['size'])
-    return {EXE: bytes(exe), FONT_FILE: fnt}
+    fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
+    sf = apply_credits(exe, sfont, at)
+    return {EXE: bytes(exe), FONT_FILE: fnt, SFONT: sf}
