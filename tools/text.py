@@ -74,3 +74,47 @@ def apply(prog, text, at=TEXT_AT, end=TEXT_END):
         prog[orig:orig + 6] = struct.pack('>HI', 0xfffe, at)
         at += len(data)
     return at - start
+
+
+def tut_page(lines, endian='>'):
+    """one English tutorial page in Saturn/PS1 script words (0xff02 newline, 0xffff end; no TURN switch)"""
+    out = []
+    used = set()
+    for row, line in enumerate(l for l in lines if l != 'IFTURN'):
+        assert len(line) <= 18, f'tutorial line > 18 chars: {line!r}'
+        out += [0xFF02, TUT_FIRST + TUT_STEP * row]
+        codes = encode_line(line)
+        used.update(codes)
+        out += codes
+    assert len(used) <= 64, f'tutorial page uses {len(used)} unique glyphs (max 64)'
+    out.append(0xFFFF)
+    return struct.pack(f'{endian}{len(out)}H', *out)
+
+
+def rebuild_tut_script(prog, orig_start, pages, dst_off, ram_base, endian='>'):
+    """Rebuild one Saturn/PS1 tutorial script sequence at `dst_off` with English pages, keeping every
+    other opcode (op 0d takes 4 bytes, op 03 opens a page: 2 + resume address + text, op 0a ends).
+    endian '<' (PS1): the words are little-endian, so the opcode is the second byte."""
+    out = bytearray()
+    p = orig_start
+    page_idx = 0
+    while True:
+        op = prog[p] if endian == '>' else prog[p + 1]
+        if op == 0x0D:
+            out += prog[p:p + 4]
+            p += 4
+        elif op == 0x03:
+            resume = struct.unpack_from(endian + 'I', prog, p + 2)[0]
+            en_bytes = tut_page(pages[page_idx], endian)
+            page_idx += 1
+            new_resume = ram_base + dst_off + len(out) + 6 + len(en_bytes)
+            out += prog[p:p + 2] + struct.pack(endian + 'I', new_resume) + en_bytes
+            p = resume - ram_base
+        elif op == 0x0A:
+            out += prog[p:p + 2]
+            break
+        else:
+            out += prog[p:p + 2]
+            p += 2
+    assert page_idx == len(pages), f'expected {len(pages)} tutorial pages, rebuilt {page_idx}'
+    return bytes(out)

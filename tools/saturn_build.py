@@ -232,48 +232,6 @@ def assemble_text_put(base_pc=RAM_BASE + TEXT_PUT):
     return bytes(out)
 
 
-def _encode_saturn_tut_page(lines):
-    """Encode one English tutorial page into Saturn 16-bit script words (0xFF02 newline, 0xFFFF end)."""
-    out = []
-    used = set()
-    for row, line in enumerate(l for l in lines if l != 'IFTURN'):
-        assert len(line) <= 18, f'tutorial line > 18 chars: {line!r}'
-        out += [0xFF02, text.TUT_FIRST + text.TUT_STEP * row]
-        codes = text.encode_line(line)
-        used.update(codes)
-        out += codes
-    assert len(used) <= 64, f'tutorial page uses {len(used)} unique glyphs (max 64)'
-    out.append(0xFFFF)
-    return struct.pack(f'>{len(out)}H', *out)
-
-
-def _rebuild_tut_script(prog, orig_start, pages, dst_off):
-    """Rebuild one tutorial script sequence at `dst_off`, preserving all vanilla op0d/op05/op07/op0a opcodes."""
-    out = bytearray()
-    p = orig_start
-    page_idx = 0
-    while True:
-        op, arg = prog[p], prog[p + 1]
-        if op == 0x0D:
-            out += prog[p:p + 4]
-            p += 4
-        elif op == 0x03:
-            resume = struct.unpack_from('>I', prog, p + 2)[0]
-            en_bytes = _encode_saturn_tut_page(pages[page_idx])
-            page_idx += 1
-            new_resume = RAM_BASE + dst_off + len(out) + 6 + len(en_bytes)
-            out += bytes([op, arg]) + struct.pack('>I', new_resume) + en_bytes
-            p = resume - RAM_BASE
-        elif op == 0x0A:
-            out += prog[p:p + 2]
-            break
-        else:
-            out += prog[p:p + 2]
-            p += 2
-    assert page_idx == len(pages), f'expected {len(pages)} tutorial pages, rebuilt {page_idx}'
-    return bytes(out)
-
-
 def _apply_text(prog, gfile09):
     """Milestone B: install SH-2 8x16 text_put, Spleen 8x16 font in GFILE09[7], and 12 tutorial pages."""
     # 1. Replace text_put in-place (zero-pad remainder of 628 B slot with SH-2 nop 0x0009)
@@ -295,7 +253,7 @@ def _apply_text(prog, gfile09):
         cur = struct.unpack_from('>I', prog, ref_off)[0]
         if cur != orig_ram:
             raise ValueError(f'tutorial pointer at {ref_off:#x}: expected {orig_ram:#x}, got {cur:#x}')
-        rebuilt = _rebuild_tut_script(prog, orig_ram - RAM_BASE, chunk_pages, at)
+        rebuilt = text.rebuild_tut_script(prog, orig_ram - RAM_BASE, chunk_pages, at, RAM_BASE)
         if at + len(rebuilt) > TUT_SCRIPT_END:
             raise ValueError('English tutorial scripts overflow dead profile region')
         prog[at:at + len(rebuilt)] = rebuilt
