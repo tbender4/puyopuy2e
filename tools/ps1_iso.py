@@ -11,7 +11,6 @@ DATA = 24                       # user data offset in a Form 1 sector (after the
 
 def encode_form1_sector(raw, user_data):
     """raw (2352-byte Form 1 sector) with its user data replaced and EDC/ECC recomputed"""
-    assert len(user_data) == SECTOR_USER
     assert raw[18] & 0x20 == 0, 'not a Form 1 sector'
     buf = bytearray(raw)
     buf[DATA:DATA + SECTOR_USER] = user_data
@@ -30,7 +29,7 @@ def _user(f, lba):
 
 
 def parse_iso(f):
-    """{'DIR/NAME.EXT': {'lba', 'size'}} for every file of the image"""
+    """{'DIR/NAME.EXT': {'lba', 'size', 'sectors'}} for every file of the image"""
     entries = {}
 
     def walk(lba, size, path):
@@ -46,7 +45,7 @@ def parse_iso(f):
                     if flags & 2:
                         walk(elba, esize, full + '/')
                     else:
-                        entries[full] = {'lba': elba, 'size': esize}
+                        entries[full] = {'lba': elba, 'size': esize, 'sectors': (esize + SECTOR_USER - 1) // SECTOR_USER}
                 i += n
 
     root = _user(f, 16)[156:156 + 34]
@@ -56,7 +55,7 @@ def parse_iso(f):
 
 def read_file(f, name, entries):
     e = entries[name]
-    return b''.join(_user(f, e['lba'] + i) for i in range((e['size'] + SECTOR_USER - 1) // SECTOR_USER))[:e['size']]
+    return b''.join(_user(f, e['lba'] + i) for i in range(e['sectors']))[:e['size']]
 
 
 def patch_iso(src_bin, out_bin, replacements):
@@ -69,8 +68,8 @@ def patch_iso(src_bin, out_bin, replacements):
             e = entries[name]
             if len(data) != e['size']:
                 raise SystemExit('%s: size changed (%d -> %d bytes)' % (name, e['size'], len(data)))
-            for i in range((e['size'] + SECTOR_USER - 1) // SECTOR_USER):
+            for i in range(e['sectors']):
                 f.seek((e['lba'] + i) * SECTOR_RAW)
                 raw = f.read(SECTOR_RAW)
                 f.seek((e['lba'] + i) * SECTOR_RAW)
-                f.write(encode_form1_sector(raw, bytes(data[i * SECTOR_USER:(i + 1) * SECTOR_USER]).ljust(SECTOR_USER, b'\0')))
+                f.write(encode_form1_sector(raw, data[i * SECTOR_USER:(i + 1) * SECTOR_USER].ljust(SECTOR_USER, b'\0')))

@@ -55,12 +55,12 @@ def apply_strings(exe):
         exe[off:off + len(new)] = new
 
 
-def apply_text(exe, kanji):
+def apply_text(exe, font_size):
     """8x16 engine, Spleen font over KANJI.DAT (same size), English tutorial scripts; returns the new font file"""
     for off, old, new in ENGINE:
         assert struct.unpack_from('<I', exe, off)[0] == old, 'engine word at 0x%x' % off
         struct.pack_into('<I', exe, off, new)
-    fnt = bytearray(len(kanji))
+    fnt = bytearray(font_size)
     for code, rows in font.font().items():
         fnt[code * 32:code * 32 + 16] = rows
     pages = [lines for _, _, lines in script_en.TEXT[58:70]]
@@ -80,7 +80,6 @@ def build(src_bin):
     with open(src_bin, 'rb') as f:
         entries = ps1_iso.parse_iso(f)
         exe = bytearray(ps1_iso.read_file(f, EXE, entries))
-        kanji = ps1_iso.read_file(f, FONT_FILE, entries)
     apply_strings(exe)
-    fnt = apply_text(exe, kanji)
+    fnt = apply_text(exe, entries[FONT_FILE]['size'])
     return {EXE: bytes(exe), FONT_FILE: fnt}
