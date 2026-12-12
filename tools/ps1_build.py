@@ -2,7 +2,7 @@
 
 So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
 spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
-the menu credits on the OPTION pages, the memory card messages, the rule editor and the AIDS message page (OPT/ERR, EDIT, AAA)."""
+the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA) and the OPTION and rule editor sprites."""
 import os, struct, sys
 import font, menu_credits, ps1_iso, ps1_screens, text
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
@@ -125,6 +125,8 @@ def build(src_bin):
             pat, tbl = ps1_screens.apply(ps1_iso.read_file(f, name + '.PAT', entries),
                                          ps1_iso.read_file(f, name + '.TBL', entries), lines, outline)
             screens.update({name + '.PAT': pat, name + '.TBL': tbl})
+        screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
+            ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
     sf = apply_credits(exe, sfont, at)

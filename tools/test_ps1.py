@@ -106,3 +106,21 @@ for name, screens, outline in ps1_build.SCREENS:
                     assert all(px(x + 8 * k + i, y + j) == img[j][8 * k + i] for j in range(16) for i in range(8)), \
                         (name, text, k)
     print('PASS %s: every line shows its text, the art is kept' % name)
+
+# 4. OPT sprites: records keep their place and size, the AAA item keeps both hearts, the text is drawn
+with open(src, 'rb') as f:
+    ohut, oop = (ps1_iso.read_file(f, 'OPT/' + n, entries) for n in ('HUTUU.SPR', 'OP_PUYO.SPR'))
+hut, op = repl['OPT/HUTUU.SPR'], repl['OPT/OP_PUYO.SPR']
+for old, new in ((ohut, hut), (oop, op)):
+    assert ps1_screens.spr_records(old) == ps1_screens.spr_records(new) and len(old) == len(new), 'sprite records moved'
+rec = ps1_screens.spr_records(op)
+a, b = ps1_screens.spr_get(oop, rec[4]), ps1_screens.spr_get(op, rec[4])
+end = 16 + 8 * len(ps1_screens.AAA_ITEM)
+assert all(r[:16] == s[:16] and r[192:] == s[end:end + 16] for r, s in zip(a, b)), 'AAA hearts lost'
+checks = [(hut, k, w, None, 0) for k, w in enumerate(ps1_screens.HARDNESS)] + \
+         [(op, 3, w, 0, y) for y, w in zip((0, 24), ps1_screens.VIDEOS)] + [(op, 4, ps1_screens.AAA_ITEM, 16, 0)]
+for d, k, word, x, y in checks:
+    img, t = ps1_screens.spr_get(d, ps1_screens.spr_records(d)[k]), ps1_screens.text_img(word, 1)
+    x = len(img[0]) - len(t[0]) if x is None else x       # None: right-aligned
+    assert [r[x:x + len(t[0])] for r in img[y:y + 16]] == t, word
+print('PASS OPT sprites: the nuisance values and OPTION items are English, the hearts kept')

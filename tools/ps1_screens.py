@@ -233,3 +233,59 @@ def apply(pat, tbl, screens, outline):
     assert len(new_pat) == len(pat), 'the sheet changed size'
     return bytes(new_pat), bytes(new_tbl)
 
+
+# Sprites (.SPR): u32 group count (1 in OPT/); 16-byte records u8 w, h, u, v, u32 flags, u32 0, u32 offset of
+# the w*h 4 bpp pixels; a zero record (offset ffffffff) ends the group.
+def spr_records(d):
+    """[(w, h, offset)] of a sprite file"""
+    out, p = [], 4
+    while d[p]:
+        out.append((d[p], d[p + 1], struct.unpack_from('<I', d, p + 12)[0]))
+        p += 16
+    return out
+
+
+def spr_get(d, rec):
+    w, h, off = rec
+    return [[d[off + (y * w + x) // 2] >> 4 * (x & 1) & 15 for x in range(w)] for y in range(h)]
+
+
+def spr_put(d, rec, img):
+    w, h, off = rec
+    assert len(img) == h and all(len(r) == w for r in img), 'sprite image must be %dx%d' % (w, h)
+    d[off:off + w * h // 2] = bytes(r[x] | r[x + 1] << 4 for r in img for x in range(0, w, 2))
+
+
+def place(img, text, x, y, outline, right=False):
+    """text drawn into img at (x, y) (right: its right edge at x)"""
+    t = text_img(text, outline)
+    if right:
+        x -= len(t[0])
+    assert 0 <= x and x + len(t[0]) <= len(img[0]) and y + 16 <= len(img), 'no room for %r' % text
+    for k, row in enumerate(t):
+        img[y + k][x:x + len(row)] = row
+
+
+HARDNESS = ('NORMAL', 'HARD', 'HARD CAP')       # OPT/HUTUU.SPR 0-2, as on Mega Drive (right-aligned values)
+VIDEOS = ('PUYO PUYO TSUU TV AD', 'HIGH-TECH STRATEGY')     # OPT/OP_PUYO.SPR 3, lines at y 0 and 24
+AAA_ITEM = 'A MESSAGE FROM AAA'                 # OPT/OP_PUYO.SPR 4, between the hearts (x 0-15 and 192-207)
+
+
+def apply_opt_sprites(hutuu, op_puyo):
+    """(HUTUU.SPR, OP_PUYO.SPR) in English: the rule editor's nuisance values, the OPTION 1/2 items"""
+    h, o = bytearray(hutuu), bytearray(op_puyo)
+    for rec, word in zip(spr_records(h), HARDNESS):
+        img = [[0] * rec[0] for _ in range(rec[1])]
+        place(img, word, rec[0], 0, 1, right=True)
+        spr_put(h, rec, img)
+    recs = spr_records(o)
+    img = [[0] * recs[3][0] for _ in range(recs[3][1])]
+    for y, title in zip((0, 24), VIDEOS):
+        place(img, title, 0, y, 1)
+    spr_put(o, recs[3], img)
+    old = spr_get(o, recs[4])
+    end = 16 + 8 * len(AAA_ITEM)        # the right heart moves up against the text, as in the Japanese
+    img = [row[:16] + [0] * (end - 16) + row[192:] + [0] * (192 - end) for row in old]
+    place(img, AAA_ITEM, 16, 0, 1)
+    spr_put(o, recs[4], img)
+    return bytes(h), bytes(o)
