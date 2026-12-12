@@ -2,7 +2,7 @@
 
 So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
 spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
-the menu credits on the OPTION pages, the memory card messages and the rule editor (OPT/ERR, OPT/EDIT)."""
+the menu credits on the OPTION pages, the memory card messages, the rule editor and the AIDS message page (OPT/ERR, EDIT, AAA)."""
 import os, struct, sys
 import font, menu_credits, ps1_iso, ps1_screens, text
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
@@ -37,7 +37,8 @@ TUT_AT, TUT_END = 0xbb3c, 0xcc64
 # so the credits go into copies of those full-width lines; '%0' switches to palette 0 (PAGE UP/DOWN are 1).
 SFONT = 'OPT/SFONT.DAT'
 SCREENS = (('OPT/ERR', ps1_screens.ERR, None),     # memory card messages: white text
-           ('OPT/EDIT', ps1_screens.EDIT, 1))   # rule editor: outlined text
+           ('OPT/EDIT', ps1_screens.EDIT, 1),   # rule editor: outlined text
+           ('OPT/AAA', ps1_screens.AAA, None))  # Act Against AIDS message page
 OPTION_LISTS = (0x78a80, 0x78cf0)
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
 

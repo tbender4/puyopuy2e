@@ -35,6 +35,7 @@ ERR_EN = (
 )
 # a screen is a list of lines (x, y, text, w) in pixels: cells under [x, x + max(w, text)) x [y, y + 16) are
 # cleared, then the text drawn from x; all else on the map is kept. ERR: the whole map is text.
+# text may also be an image (rows of pixel values, on the 16-px grid): drawn as new tiles.
 ERR = [[(0, y, '', 320) for y in range(0, 224, 16)] + [(32, 16 * (row0 + i), line, 0) for i, line in enumerate(lines)]
        for row0, lines in ERR_EN]
 
@@ -61,6 +62,39 @@ EDIT = [[], [], [], [], [],                                                     
          (40, 56, '#', 0), (56, 56, '.', 192), (48, 80, 'Are you sure?', 128)],
         [(112, 16, 'RULE EDIT MENU', 112), (40, 40, 'BACK', 48), (40, 64, 'EDIT RULE', 112), (40, 88, 'START GAME', 128)],
         [(112, 16, 'RULE EDITOR', 96), (32, 40, 'BACK', 48)] + _editor(64)]
+
+
+def title_img(text, width, height, x0, y0, fill):
+    """width x height: text in the capitals of font/title_font.py at twice their size, from (x0, y0)"""
+    img = [[0] * width for _ in range(height)]
+    for ch in text:
+        mask = labels.letter_mask(ch) if ch != ' ' else [[0] * 4] * 13     # the font's space is too narrow at 2x
+        for y, row in enumerate(mask):
+            for x, b in enumerate(row):
+                for dy in range(2):
+                    img[y0 + 2 * y + dy][x0 + 2 * x:x0 + 2 * x + 2] = [fill * b] * 2
+        x0 += 2 * len(mask[0]) + 2
+    assert x0 <= width, 'title too wide: %r' % text
+    return img
+
+
+# Act Against AIDS message page (OPT/AAA): no official English exists; the slogan order is the page's (愛と勇気)
+AAA = [[(16, 0, title_img('A MESSAGE FROM AAA', 288, 48, 1, 12, 6), 288)] + [
+    (16, y, text, 296) for y, text in (
+        (104, 'AIDS is an illness like any other.'), (136, "You can't catch it just by touching."),
+        (168, 'Science has proven that.'), (200, "So don't be afraid."),
+        (232, 'If someone near you is infected,'), (264, 'be kind to them.'),
+        (296, 'Love and courage: the best vaccine!'), (328, 'Save the Earth with love and courage.'),
+        (392, 'Questions about AIDS:'), (424, 'Japan Foundation for AIDS Prevention'),
+        (456, 'PHONE: 0120-177-812'), (488, 'Monday to Friday,'), (520, '10 AM to 5 PM'),
+        (584, 'Compile supports AAA.'))]]
+
+
+def covered(x, y, text, w):
+    """(row, column) of the cells a line clears"""
+    height = 16 if isinstance(text, str) else len(text)
+    width = max(w, 8 * len(text) if isinstance(text, str) else len(text[0]))
+    return {(r, c) for r in range(y // 16, (y + height - 1) // 16 + 1) for c in range(x // 16, (x + width - 1) // 16 + 1)}
 
 
 def maps(tbl):
@@ -135,11 +169,16 @@ def apply(pat, tbl, screens, outline=None):
     grids = []
     for (off, w, h), lines in zip(ms, screens):
         g = [('old', old(c)) for c in struct.unpack_from('<%dH' % (w * h), tbl, off)]
-        for x, y, text, cw in lines:
-            for r in range(y // 16, (y + 15) // 16 + 1):
-                for c in range(x // 16, (x + max(cw, 8 * len(text)) - 1) // 16 + 1):
-                    g[r * w + c] = ('pair', '  ', 0)
+        for line in lines:
+            for r, c in covered(*line):
+                g[r * w + c] = ('pair', '  ', 0)
         for x, y, text, _ in lines:
+            if not isinstance(text, str):
+                assert x % 16 == 0 and y % 16 == 0 and len(text) % 16 == 0 == len(text[0]) % 16, 'images fill cells'
+                for r, c in covered(x, y, text, 0):
+                    tile = tuple(v for row in text[16 * r - y:16 * r - y + 16] for v in row[16 * c - x:16 * c - x + 16])
+                    g[r * w + c] = ('new', tile)
+                continue
             assert x % 8 == 0 and y % 8 == 0, 'lines sit on the 8-px grid: %r' % text
             if x % 16:
                 x, text = x - 8, ' ' + text
@@ -178,18 +217,18 @@ def apply(pat, tbl, screens, outline=None):
     used = [(0, t - margin, 8 * len(row), t + 16 + margin) for row, t in zip(rows, tops)]
     free = [(x, y) for y in range(0, height, 16) for x in range(0, 240, 16)
             if not any(x < x1 and x + 16 > x0 and y < y1 and y + 16 > y0 for x0, y0, x1, y1 in used)]
-    art = sorted({e[1] for g in grids for e in g if e[0] == 'old'})
+    art = list(dict.fromkeys(e for g in grids for e in g if e[0] != 'pair'))     # kept and new tiles
     assert len(art) <= len(free), 'no room for %d kept tiles (%d free)' % (len(art), len(free))
     moved = dict(zip(art, free))
-    for (ox, oy), (x, y) in moved.items():
+    for e, (x, y) in moved.items():
         for k in range(16):
-            sheet[y + k][x:x + 16] = src[oy + k][ox:ox + 16]
+            sheet[y + k][x:x + 16] = src[e[1][1] + k][e[1][0]:e[1][0] + 16] if e[0] == 'old' else e[1][16 * k:16 * k + 16]
     new_pat = bytearray(pat[:4])
     for line in sheet:
         new_pat += bytes(line[x] | line[x + 1] << 4 for x in range(0, 240, 2))
     new_tbl = bytearray(tbl)
     for (off, w, h), g in zip(ms, grids):
-        cells = [_cell(*moved[e[1]]) if e[0] == 'old' else _cell(cell[e[1]][0], cell[e[1]][1] + e[2]) for e in g]
+        cells = [_cell(*moved[e]) if e[0] != 'pair' else _cell(cell[e[1]][0], cell[e[1]][1] + e[2]) for e in g]
         struct.pack_into('<%dH' % (w * h), new_tbl, off, *cells)
     assert len(new_pat) == len(pat), 'the sheet changed size'
     return bytes(new_pat), bytes(new_tbl)

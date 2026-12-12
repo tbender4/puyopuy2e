@@ -92,12 +92,14 @@ for name, screens, outline in ps1_build.SCREENS:
         cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
         assert all(c & 0xfe <= 224 and (c >> 8) + 16 + 240 * (c & 1) <= height for c in cells), name
         ocells = struct.unpack_from('<%dH' % (w * h), otbl, off)
-        cleared = {(r, c) for x, y, t, cw in lines for r in range(y // 16, (y + 15) // 16 + 1)
-                   for c in range(x // 16, (x + max(cw, 8 * len(t)) - 1) // 16 + 1)}
+        cleared = set().union(*(ps1_screens.covered(*line) for line in lines))
         assert all(win(pat, cells[i], x, y) == win(opat, ocells[i], x, y) for i in range(w * h)
                    if divmod(i, w) not in cleared for y in range(16) for x in range(16)), (name, 'art moved wrong')
         px = lambda x, y: win(pat, cells[y // 16 * w + x // 16], x % 16, y % 16)
         for x, y, text, _ in lines:
+            if not isinstance(text, str):
+                assert all(px(x + i, y + j) == v for j, row in enumerate(text) for i, v in enumerate(row)), name
+                continue
             img = ps1_screens.text_img(text.replace('○', ' '), outline)
             for k, ch in enumerate(text):
                 if '○' not in text[k - 1:k + 1]:
