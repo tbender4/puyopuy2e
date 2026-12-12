@@ -162,16 +162,19 @@ def _cell(x, y):
 
 
 def apply(pat, tbl, screens, outline):
-    """(new PAT, new TBL): the screens' lines drawn from strips; the tiles still used elsewhere kept"""
+    """(new PAT, new TBL): the screens' lines drawn from strips; the tiles still used elsewhere kept.
+    outline: the text_img outline of every map, or a list of one per map"""
     ms = maps(tbl)
     assert len(screens) == len(ms), 'one screen per map'
+    outlines = outline if isinstance(outline, list) else [outline] * len(ms)
     old = lambda c: (c & 0xfe, (c >> 8) + (HALF if c & 1 else 0))     # sheet pixel of a cell
     grids = []
-    for (off, w, h), lines in zip(ms, screens):
-        g = [('old', old(c)) for c in struct.unpack_from('<%dH' % (w * h), tbl, off)]
+    for (off, w, h), lines, o in zip(ms, screens, outlines):
+        g = [('empty', c) if c & 0xff == 0xff else ('old', old(c))     # u 0xff: an empty cell, kept as it is
+             for c in struct.unpack_from('<%dH' % (w * h), tbl, off)]
         for line in lines:
             for r, c in covered(*line):
-                g[r * w + c] = ('pair', '  ', 0)
+                g[r * w + c] = ('pair', ('  ', o), 0)
         for x, y, text, _ in lines:
             if not isinstance(text, str):
                 assert x % 16 == 0 and y % 16 == 0 and len(text) % 16 == 0 == len(text[0]) % 16, 'images fill cells'
@@ -191,12 +194,13 @@ def apply(pat, tbl, screens, outline):
                         k, r, c = JP_CIRCLE
                         e = ('old', old(struct.unpack_from('<H', tbl, ms[k][0] + 2 * (r * ms[k][1] + c))[0]))
                     else:
-                        e = ('pair', p, dy)
+                        e = ('pair', (p, o), dy)
                     g[(y // 16 + (dy > 0)) * w + x // 16 + j // 2] = e
         grids.append(g)
     need = {e[1] for g in grids for e in g if e[0] == 'pair'}
     margin = 8 if any(e[2] for g in grids for e in g if e[0] == 'pair') else 0     # lines half a cell down
-    rows = sheet_rows(strips(need))
+    rows = [(row, o) for o in sorted({o for _, o in need}, key=str)
+            for row in sheet_rows(strips({p for p, oo in need if oo == o}))]
     height = 16 * ((struct.unpack_from('<I', pat)[0] + 14) // 15)
     tops, y = [], margin
     while len(tops) < len(rows):
@@ -209,15 +213,15 @@ def apply(pat, tbl, screens, outline):
     src = [[pat[4 + y * 120 + x // 2] >> 4 * (x & 1) & 15 for x in range(240)] for y in range(height)]
     sheet = [[0] * 240 for _ in range(height)]
     cell = {}
-    for row, t in zip(rows, tops):
-        for y, line in enumerate(text_img(row, outline)):
+    for (row, o), t in zip(rows, tops):
+        for y, line in enumerate(text_img(row, o)):
             sheet[t + y][:len(line)] = line
         for k in range(len(row) - 1):
-            cell.setdefault(row[k:k + 2], (8 * k, t))
-    used = [(0, t - margin, 8 * len(row), t + 16 + margin) for row, t in zip(rows, tops)]
+            cell.setdefault((row[k:k + 2], o), (8 * k, t))
+    used = [(0, t - margin, 8 * len(row), t + 16 + margin) for (row, _), t in zip(rows, tops)]
     free = [(x, y) for y in range(0, height, 16) for x in range(0, 240, 16)
             if not any(x < x1 and x + 16 > x0 and y < y1 and y + 16 > y0 for x0, y0, x1, y1 in used)]
-    art = list(dict.fromkeys(e for g in grids for e in g if e[0] != 'pair'))     # kept and new tiles
+    art = list(dict.fromkeys(e for g in grids for e in g if e[0] in ('old', 'new')))     # kept and new tiles
     assert len(art) <= len(free), 'no room for %d kept tiles (%d free)' % (len(art), len(free))
     moved = dict(zip(art, free))
     for e, (x, y) in moved.items():
@@ -228,11 +232,40 @@ def apply(pat, tbl, screens, outline):
         new_pat += bytes(line[x] | line[x + 1] << 4 for x in range(0, 240, 2))
     new_tbl = bytearray(tbl)
     for (off, w, h), g in zip(ms, grids):
-        cells = [_cell(*moved[e]) if e[0] != 'pair' else _cell(cell[e[1]][0], cell[e[1]][1] + e[2]) for e in g]
+        cells = [e[1] if e[0] == 'empty' else _cell(cell[e[1]][0], cell[e[1]][1] + e[2]) if e[0] == 'pair'
+                 else _cell(*moved[e]) for e in g]
         struct.pack_into('<%dH' % (w * h), new_tbl, off, *cells)
     assert len(new_pat) == len(pat), 'the sheet changed size'
     return bytes(new_pat), bytes(new_tbl)
 
+
+# GM/MENU.DAT entries 24 (PAT) and 25 (TBL): the level select and the save data screens
+def _level(title, text):
+    """a level description box (256x48, centred like the Japanese): its top border (rows 0-1, colour 1) and the
+    title at y 8 drawn as one image, the text at y 32"""
+    centre = lambda t: (256 - 8 * len(t)) // 16 * 8
+    top = [[1] * 256, [1] * 256] + [[0] * 256 for _ in range(30)]
+    for y, row in enumerate(text_img(title, 1)):
+        top[8 + y][centre(title):centre(title) + len(row)] = row
+    return [(0, 0, top, 256), (0, 32, '', 256), (centre(text), 32, text, 0)]
+
+
+_DATA = [(32, 48, 'BACK', 64), (32, 80, 'DATA 1', 64), (32, 112, 'DATA 2', 64), (32, 144, 'DATA 3', 64)]
+LEVEL = [
+    [],                                                         # map 0: no text
+    [(64, 16, '', 192), (88, 16, 'Select Difficulty.', 0)],     # terms as on Saturn
+    _level('PRACTICE MODE', 'Practice battling.'),
+    _level('NORMAL MODE', 'Climb the tower of rivals.'),
+    _level('TSUU MODE', 'Battle all 36 rivals.'),
+    _level('BEGINNER', 'Battle just 3 rivals.'),                # the practice levels
+    _level('EXPERIENCED', 'Battle just 5 rivals.'),
+    _level('GRADUATION', 'Battle 7 rivals.'),
+    [(32, 16, 'Select a file to continue.', 256)] + _DATA + [(32, 176, 'DELETE DATA', 96)],
+    [(64, 16, 'Delete which save file?', 192)] + _DATA,
+    [(0, 0, 'CLEARED!', 64)],                                   # save slot labels
+    [(0, 0, 'NEW GAME', 96)],
+]
+LEVEL_OUTLINE = [None, 1, 1, 1, 1, 1, 1, 1, None, None, 1, 1]  # the save data screens are plain
 
 # Sprites (.SPR): u32 group count (1 in OPT/); 16-byte records u8 w, h, u, v, u32 flags, u32 0, u32 offset of
 # the w*h 4 bpp pixels; a zero record (offset ffffffff) ends the group.

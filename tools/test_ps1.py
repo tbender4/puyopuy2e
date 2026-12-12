@@ -14,7 +14,7 @@ class BlockPIL:
 sys.meta_path.insert(0, BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import ps1_build, ps1_iso, ps1_screens
+import ps1_build, ps1_iso, ps1_lz, ps1_screens
 from saturn_iso import SECTOR_RAW
 
 src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'ps1', 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin')
@@ -83,18 +83,23 @@ print('PASS text: 12 English tutorial pages in 2 scripts')
 # 3. screens: every line's pixels, read through the map cells, show its text (the circle tile aside);
 # every cell no line clears still shows its original 16x16 pixels (the art repack)
 win = lambda p, c, x, y: p[4 + ((c >> 8) + 240 * (c & 1) + y) * 120 + ((c & 0xfe) + x) // 2] >> 4 * (x & 1) & 15
-for name, screens, outline in ps1_build.SCREENS:
-    pat, tbl = repl[name + '.PAT'], repl[name + '.TBL']
-    with open(src, 'rb') as f:
-        opat, otbl = (ps1_iso.read_file(f, name + ext, entries) for ext in ('.PAT', '.TBL'))
+with open(src, 'rb') as f:
+    checks = [(name, ps1_iso.read_file(f, name + '.PAT', entries), ps1_iso.read_file(f, name + '.TBL', entries),
+               repl[name + '.PAT'], repl[name + '.TBL'], screens, outline) for name, screens, outline in ps1_build.SCREENS]
+    for name, specs in ps1_build.ARCHIVE_SCREENS.items():
+        old = ps1_iso.read_file(f, name, entries)
+        checks += [('%s %d' % (name, k), *(ps1_lz.entry(a, k + i) for a in (old, repl[name]) for i in (0, 1)), lines, outline)
+                   for k, lines, outline in specs]
+for name, opat, otbl, pat, tbl, screens, outline in checks:
+    outlines = outline if isinstance(outline, list) else [outline] * len(screens)
     height = 16 * ((struct.unpack_from('<I', pat)[0] + 14) // 15)
-    for (off, w, h), lines in zip(ps1_screens.maps(tbl), screens):
+    for (off, w, h), lines, outline in zip(ps1_screens.maps(tbl), screens, outlines):
         cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
-        assert all(c & 0xfe <= 224 and (c >> 8) + 16 + 240 * (c & 1) <= height for c in cells), name
+        assert all(c & 0xfe <= 224 and (c >> 8) + 16 + 240 * (c & 1) <= height for c in cells if c & 0xff != 0xff), name
         ocells = struct.unpack_from('<%dH' % (w * h), otbl, off)
         cleared = set().union(*(ps1_screens.covered(*line) for line in lines))
-        assert all(win(pat, cells[i], x, y) == win(opat, ocells[i], x, y) for i in range(w * h)
-                   if divmod(i, w) not in cleared for y in range(16) for x in range(16)), (name, 'art moved wrong')
+        assert all(cells[i] == ocells[i] if ocells[i] & 0xff == 0xff else win(pat, cells[i], x, y) == win(opat, ocells[i], x, y)
+                   for i in range(w * h) if divmod(i, w) not in cleared for y in range(16) for x in range(16)), (name, 'art moved wrong')
         px = lambda x, y: win(pat, cells[y // 16 * w + x // 16], x % 16, y % 16)
         for x, y, text, _ in lines:
             if not isinstance(text, str):

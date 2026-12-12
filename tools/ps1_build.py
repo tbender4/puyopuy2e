@@ -2,9 +2,9 @@
 
 So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
 spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
-the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA) and the OPTION and rule editor sprites."""
+the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites and the level select and save data screens (GM/MENU.DAT)."""
 import os, struct, sys
-import font, menu_credits, ps1_iso, ps1_screens, text
+import font, menu_credits, ps1_iso, ps1_lz, ps1_screens, text
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
 import script_en
 
@@ -39,6 +39,7 @@ SFONT = 'OPT/SFONT.DAT'
 SCREENS = (('OPT/ERR', ps1_screens.ERR, None),     # memory card messages: white text
            ('OPT/EDIT', ps1_screens.EDIT, 1),   # rule editor: outlined text
            ('OPT/AAA', ps1_screens.AAA, None))  # Act Against AIDS message page
+ARCHIVE_SCREENS = {'GM/MENU.DAT': ((24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE),)}    # (PAT entry, lines, outlines); the TBL is the next entry
 OPTION_LISTS = (0x78a80, 0x78cf0)
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
 
@@ -125,6 +126,12 @@ def build(src_bin):
             pat, tbl = ps1_screens.apply(ps1_iso.read_file(f, name + '.PAT', entries),
                                          ps1_iso.read_file(f, name + '.TBL', entries), lines, outline)
             screens.update({name + '.PAT': pat, name + '.TBL': tbl})
+        for name, specs in ARCHIVE_SCREENS.items():
+            arc = ps1_iso.read_file(f, name, entries)
+            new = {}
+            for k, lines, outline in specs:     # the TBL is the entry after its PAT
+                new[k], new[k + 1] = ps1_screens.apply(ps1_lz.entry(arc, k), ps1_lz.entry(arc, k + 1), lines, outline)
+            screens[name] = ps1_lz.repack(arc, new)
         screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
     apply_strings(exe)
