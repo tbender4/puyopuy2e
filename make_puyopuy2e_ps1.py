@@ -11,7 +11,7 @@ import ps1_build, ps1_iso
 
 ORIG_NAME = 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin'
 ORIG_SIZE = 502810560
-OUT_NAME = 'Puyo Puyo Tsuu - Ketteiban (English)'
+OUT_NAME = 'Puyo Puyo Tsuu - Ketteiban (English) (Rev 1)'     # the Redump name, region -> (English)
 
 
 def main():
