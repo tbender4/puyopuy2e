@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""make_puyopuy2e_ps1.py [BIN | FOLDER] [OUT_DIR]
+
+Builds the English PlayStation disc image from Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin
+(SLPS-00530, Redump, one MODE2/2352 track). Only the Python 3 standard library is needed."""
+import argparse, os, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, 'tools'))
+import ps1_build, ps1_iso
+
+ORIG_NAME = 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin'
+ORIG_SIZE = 502810560
+OUT_NAME = 'Puyo Puyo Tsuu - Ketteiban (English)'
+
+
+def main():
+    p = argparse.ArgumentParser(usage='make_puyopuy2e_ps1.py [BIN | FOLDER] [OUT_DIR]')
+    p.add_argument('src', nargs='?')
+    p.add_argument('out', nargs='?')
+    args = p.parse_args()
+
+    src = args.src or os.path.join(HERE, 'ps1')
+    if os.path.isdir(src):
+        src = os.path.join(src, ORIG_NAME)
+    if not os.path.isfile(src):
+        raise SystemExit('%s not found: supply %s' % (src, ORIG_NAME))
+    if os.path.getsize(src) != ORIG_SIZE:       # Rev 0 is one sector shorter
+        raise SystemExit('%s: not %s (%d bytes)' % (src, ORIG_NAME, ORIG_SIZE))
+
+    out_dir = args.out or os.path.join(HERE, 'dist', 'ps1')
+    out_bin = os.path.join(out_dir, OUT_NAME + '.bin')
+    ps1_iso.patch_iso(src, out_bin, ps1_build.build(src))
+    with open(os.path.join(out_dir, OUT_NAME + '.cue'), 'w', newline='\r\n') as f:
+        f.write('FILE "%s" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' % (OUT_NAME + '.bin'))
+    print('written', out_bin)
+
+
+if __name__ == '__main__':
+    main()
