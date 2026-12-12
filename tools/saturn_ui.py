@@ -297,7 +297,7 @@ HPUYODT_SCREENS = (
 )
 
 
-def _render_card_word(word, w_each, h_each, gap, shades, outline=1):
+def render_card_word(word, w_each, h_each, gap, shades, outline=1):
     """Render chunky arcade lettering with vertical band shading + 1px outline."""
     m = labels.scaled_mask(word, w_each, h_each, gap)
     mw, mh = len(m[0]), len(m)
@@ -310,7 +310,7 @@ def _render_card_word(word, w_each, h_each, gap, shades, outline=1):
     return labels.ring(canvas, outline, set(shades))
 
 
-def _stamp_card(img, sprite, y0):
+def stamp_card(img, sprite, y0):
     x0 = (64 - len(sprite[0])) // 2
     for y, row in enumerate(sprite):
         yy = y0 + y
@@ -323,8 +323,16 @@ def _stamp_card(img, sprite, y0):
 
 def _patch_difficulty_cards(tiles, tmap):
     """Translate the Japanese titles of the Practice (6,7), Normal (16,7) and Tsuu (26,7) art cards."""
+    offs = [(7 * 40 + c) * 2 for c in (6, 16, 26)]
+    cards = difficulty_cards(*(gfx.block_pixels(tiles, tmap, o, 8, 8, 40) for o in offs))
+    for o, img in zip(offs, cards):
+        gfx.replace_block(tiles, tmap, o, 8, 8, img, row_stride=40, blank=0)
+
+
+def difficulty_cards(prac, norm, tsuu):
+    """the English Practice, Normal and Tsuu cards (64x64 each) from the Japanese ones (the PlayStation's are the
+    same art); prac and norm are changed in place, tsuu is not"""
     # 1. Practice card: remove 'れんしゅう' while preserving Arle's full hair/ponytail silhouette & solid outlines
-    prac = gfx.block_pixels(tiles, tmap, (7 * 40 + 6) * 2, 8, 8, 40)
     prac_keep = {
         20: (48, 51), 21: (44, 53), 22: (42, 54), 23: (41, 54), 24: (39, 54),
         25: (38, 55), 26: (36, 55), 27: (32, 55), 28: (30, 55), 29: (30, 55),
@@ -347,11 +355,9 @@ def _patch_difficulty_cards(tiles, tmap):
         (55, 25, 1), (55, 26, 1), (55, 27, 1), (55, 28, 1), (55, 29, 1),
     ):
         prac[y][x] = v
-    _stamp_card(prac, _render_card_word('PRACTICE', 6, 13, 1, (9, 9, 5, 5, 5, 4, 4)), 4)
-    gfx.replace_block(tiles, tmap, (7 * 40 + 6) * 2, 8, 8, prac, row_stride=40, blank=0)
+    stamp_card(prac, render_card_word('PRACTICE', 6, 13, 1, (9, 9, 5, 5, 5, 4, 4)), 4)
 
     # 2. Normal card: restore sky/clouds behind 'ノーマル', preserving full Tower (incl. left wall) & clean Arle hair
-    norm = gfx.block_pixels(tiles, tmap, (7 * 40 + 16) * 2, 8, 8, 40)
 
     def _sky(x, y):
         if y <= 4:
@@ -426,14 +432,12 @@ def _patch_difficulty_cards(tiles, tmap):
         (55, 32), (55, 33), (55, 34), (55, 35), (56, 35),
     ):
         norm[y][x] = 1
-    _stamp_card(norm, _render_card_word('NORMAL', 8, 10, 1, (15, 12, 12, 12, 9, 9)), 3)
-    gfx.replace_block(tiles, tmap, (7 * 40 + 16) * 2, 8, 8, norm, row_stride=40, blank=0)
+    stamp_card(norm, render_card_word('NORMAL', 8, 10, 1, (15, 12, 12, 12, 9, 9)), 3)
 
     # 3. Tsuu card: the kanji is cut out of a red/orange/yellow/white (5/9/12/15) burst converging at
     # (29, 36). Refill the whole burst along its own rays, keep Arle, Carbuncle and the pedestal, letter
     # TSUU across the top in white with a grey-blue base, and restore the thin inner black border the
     # big kanji had replaced (the Practice and Normal cards keep theirs).
-    tsuu = gfx.block_pixels(tiles, tmap, (7 * 40 + 26) * 2, 8, 8, 40)
     burst = {5, 9, 12, 15}
     inner = [(x, y) for y in range(3, 61) for x in range(3, 61)]
 
@@ -486,7 +490,7 @@ def _patch_difficulty_cards(tiles, tmap):
             if hit:
                 new[y][x] = hit
                 break
-    word = _render_card_word('TSUU', 12, 15, 1, (15, 15, 15, 15, 15, 14, 14, 14), outline=1)
+    word = render_card_word('TSUU', 12, 15, 1, (15, 15, 15, 15, 15, 14, 14, 14), outline=1)
     word = labels.ring(word, 1, set(range(1, 16)))   # 2 px black outline over the busy burst
     for y, row in enumerate(word):
         for x, v in enumerate(row):
@@ -495,7 +499,7 @@ def _patch_difficulty_cards(tiles, tmap):
                 new[yy][xx] = v
     for i in range(2, 62):
         new[2][i] = new[61][i] = new[i][2] = new[i][61] = 1
-    gfx.replace_block(tiles, tmap, (7 * 40 + 26) * 2, 8, 8, new, row_stride=40, blank=0)
+    return prac, norm, new
 
 
 def apply_hpuyodt(hp):

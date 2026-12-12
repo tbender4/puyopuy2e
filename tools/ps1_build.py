@@ -46,7 +46,8 @@ ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
                                    (24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE))}
 ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa)),     # Nomi portraits: tower,
                                    (8, lambda d: ps1_screens.here(d, 9, 7, 0xc)),     # Tsuu select palette
-                                   (9, ps1_screens.start), (22, ps1_screens.rule_select))}    # {archive: (SPR entry, function of it)}
+                                   (9, ps1_screens.start), (22, ps1_screens.rule_select),
+                                   (26, ps1_screens.level_cards))}    # {archive: (SPR entry, function of it)}
 OPTION_LISTS = (0x78a80, 0x78cf0)
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
 

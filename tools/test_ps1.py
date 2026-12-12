@@ -133,7 +133,7 @@ for d, k, word, x, y in checks:
 print('PASS OPT sprites: the nuisance values and OPTION items are English, the hearts kept')
 
 # 5. archive sprites: only the records the English replaces change
-expected = {'GM/MENU.DAT': {4: {3}, 8: {9}, 9: {0}, 22: {0, 1, 2, 3, 4, 5, 6, 7}}}   # Nomi, START!, rule select
+expected = {'GM/MENU.DAT': {4: {3}, 8: {9}, 9: {0}, 22: {0, 1, 2, 3, 4, 5, 6, 7}, 26: {0, 1, 2, 3, 4, 5}}}   # Nomi, START!, rule select, level cards
 for name, specs in ps1_build.ARCHIVE_SPRITES.items():
     with open(src, 'rb') as f:
         old = ps1_iso.read_file(f, name, entries)

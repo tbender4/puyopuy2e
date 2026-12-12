@@ -258,8 +258,8 @@ LEVEL = [
     _level('NORMAL MODE', 'Climb the tower of rivals.'),
     _level('TSUU MODE', 'Battle all 36 rivals.'),
     _level('BEGINNER', 'Battle just 3 rivals.'),                # the practice levels
-    _level('EXPERIENCED', 'Battle just 5 rivals.'),
-    _level('GRADUATION', 'Battle 7 rivals.'),
+    _level('SKILLED', 'Battle just 5 rivals.'),
+    _level('GRADUATE', 'Battle 7 rivals.'),
     [(32, 16, 'Select a file to continue.', 256)] + _DATA + [(32, 176, 'DELETE DATA', 96)],
     [(64, 16, 'Delete which save file?', 192)] + _DATA,
     [(0, 0, 'CLEARED!', 64)],                                   # save slot labels
@@ -300,6 +300,66 @@ def here(spr, k, fill, colour):
     img = spr_get(d, rec)
     labels.here_draw(img, fill, colour, {(x, 18) for x in range(24)})
     spr_put(d, rec, img)
+    return bytes(d)
+
+
+# The practice level cards (records 3-5): (word, letter width, shades top to bottom, the kana's colours, a pixel
+# of each kana and the part of its group to keep: the puyo or the hair the kana touch)
+PRACTICE_CARDS = (
+    ('BEGINNER', 6, (15, 15, 11, 11, 11, 6, 6), {3, 6, 11, 15},
+     [((46, 5), None), ((37, 6), None), ((23, 8), None), ((31, 9), None), ((27, 10), None)]),
+    ('SKILLED', 7, (9, 9, 5, 5, 5, 4, 4), {2, 4, 5, 9},
+     [((26, 4), lambda x, y: (x - 25.5) ** 2 + (y - 31.5) ** 2 <= 72), ((43, 4), None)]),
+    ('GRADUATE', 6, (15, 15, 12, 12, 12, 10, 9), {2, 7, 9, 10, 12, 15},
+     [((6, 5), None), ((40, 5), lambda x, y: y >= 17), ((45, 5), None), ((48, 5), None), ((17, 7), None),
+      ((52, 8), None), ((16, 24), None), ((17, 29), None)]),
+)
+
+
+def _erase(img, seed, colours, keep):
+    """the 8-connected group of colours at seed cleared to the card's background (0), but for the pixels keep
+    accepts"""
+    todo, seen = [seed], {seed}
+    while todo:
+        x, y = todo.pop()
+        if not (keep and keep(x, y)):
+            img[y][x] = 0
+        for nx in (x - 1, x, x + 1):
+            for ny in (y - 1, y, y + 1):
+                if (nx, ny) not in seen and 0 <= nx < 64 and 0 <= ny < 64 and img[ny][nx] in colours:
+                    seen.add((nx, ny))
+                    todo.append((nx, ny))
+
+
+def _drop_bare_outline(img):
+    """black (1) inside the card frame with nothing but background or black around it: the outline of what
+    was erased"""
+    while True:
+        bare = [(x, y) for y in range(3, 61) for x in range(3, 61) if img[y][x] == 1 and
+                all(img[y + dy][x + dx] in (0, 1) for dx in (-1, 0, 1) for dy in (-1, 0, 1))]
+        if not bare:
+            return
+        for x, y in bare:
+            img[y][x] = 0
+
+
+def level_cards(spr):
+    """GM/MENU.DAT entry 26 (SPR, 64x64 cards): records 0-2 are Saturn's Practice, Normal and Tsuu cards; the
+    practice levels 3-5 lose their kana and get the level's word in the kana's shades, lettered as on Saturn"""
+    d = bytearray(spr)
+    recs = spr_records(d)
+    for rec, img in zip(recs, saturn_ui.difficulty_cards(*(spr_get(d, r) for r in recs[:3]))):
+        spr_put(d, rec, img)
+    for rec, (word, w, shades, colours, kana) in zip(recs[3:6], PRACTICE_CARDS):
+        img = spr_get(d, rec)
+        for seed, keep in kana:
+            assert img[seed[1]][seed[0]] in colours, (word, seed)
+            _erase(img, seed, colours, keep)
+        for y in range(3, 16):          # the word's band, above the hair: the rest of the kana, card 3's puyo
+            img[y][3:61] = [0] * 58
+        _drop_bare_outline(img)
+        saturn_ui.stamp_card(img, saturn_ui.render_card_word(word, w, 13, 1, shades), 4)
+        spr_put(d, rec, img)
     return bytes(d)
 
 
