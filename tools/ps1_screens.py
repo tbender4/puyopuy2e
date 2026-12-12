@@ -8,11 +8,11 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import struct
 from collections import Counter, defaultdict
-import saturn_ui
+import labels, saturn_ui
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
-LEFT = 2                    # the text column of the Japanese messages
-JP_CIRCLE = (10, 7, LEFT)   # map, row, column of the Japanese circle button glyph (a whole tile: '○ ' in a line)
+HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
+JP_CIRCLE = (10, 7, 2)      # ERR map, row, column of the Japanese circle button glyph (a whole tile: '○ ' in a line)
 YES_NO = ' ' * 6 + 'YES' + ' ' * 11 + 'NO'      # columns 5 and 12, where the Japanese YES / NO are
 
 # Memory card messages, one per ERR map: (first row, lines from column 2, at most 32 characters)
@@ -33,6 +33,34 @@ ERR_EN = (
     (4, ('Insert a MEMORY CARD in slot 1.', 'To go on without a card,', 'press the ○  button.')),
     (4, ('1 block of the MEMORY CARD in', 'slot 1 was used.', '', 'Press the ○  button.')),
 )
+# a screen is a list of lines (x, y, text, w) in pixels: cells under [x, x + max(w, text)) x [y, y + 16) are
+# cleared, then the text drawn from x; all else on the map is kept. ERR: the whole map is text.
+ERR = [[(0, y, '', 320) for y in range(0, 224, 16)] + [(32, 16 * (row0 + i), line, 0) for i, line in enumerate(lines)]
+       for row0, lines in ERR_EN]
+
+# Rule editor (OPT/EDIT), Saturn's terms; the rule number and the values are drawn by the game, not the map
+_ITEMS = ('PUYO TO POP', 'NUISANCE RATE', 'NUISANCE PTS', 'NUISANCE TYPE', 'CHAIN RATE', 'ALL CLEAR')
+_UNITS = ('PY', 'PT', 'PT', '', '', 'PY')
+_JP_W = (176, 192, 176, 160, 176, 160)
+
+
+def _editor(y0):
+    out = []
+    for k, (item, unit, w) in enumerate(zip(_ITEMS, _UNITS, _JP_W)):
+        out += [(32, y0 + 24 * k, item, w), (280, y0 + 24 * k, unit, 16)]
+    return out + [(224, y0 + 96, 'TYPE', 48)]
+
+
+EDIT = [[], [], [], [], [],                                                     # waves, icons: art
+        [(112, 0, 'RULE NUMBER', 112)],
+        [(96, 8, '', 48), (112, 8, 'RULE', 32), (176, 8, 'EDITOR', 48), (32, 32, 'BACK', 48), (32, 56, 'COPY RULE', 112)] + _editor(80),
+        [(32, 0, ' BACK ', 48), (48, 24, 'Save the rule to the card.', 232), (48, 48, 'Are you sure?', 128)],
+        [(112, 16, '', 48), (128, 16, 'RULE', 32), (32, 48, 'BACK', 48), (32, 72, 'COPY FROM ANOTHER RULE', 176)],
+        [(32, 0, ' SAVE ', 48), (48, 24, 'Save the rule.', 168), (48, 48, 'Are you sure?', 128)],
+        [(32, 8, ' COPY FROM ANOTHER RULE', 176), (48, 32, 'Erase current rule & copy Rule', 208),
+         (40, 56, '#', 0), (56, 56, '.', 192), (48, 80, 'Are you sure?', 128)],
+        [(112, 16, 'RULE EDIT MENU', 112), (40, 40, 'BACK', 48), (40, 64, 'EDIT RULE', 112), (40, 88, 'START GAME', 128)],
+        [(112, 16, 'RULE EDITOR', 96), (32, 40, 'BACK', 48)] + _editor(64)]
 
 
 def maps(tbl):
@@ -81,43 +109,87 @@ def sheet_rows(texts):
     return rows + [cur] if cur else rows
 
 
-def apply(pat, tbl, messages):
-    """(new PAT, new TBL): every map's cells redrawn with its message lines, the sheet holding only the strips"""
-    assert len(messages) == len(maps(tbl)), 'one message per map'
-    pairs_of = lambda line: [line[i:i + 2].ljust(2) for i in range(0, len(line), 2)]
-    need = {'  '} | {p for _, lines in messages for line in lines for p in pairs_of(line)}
-    assert not any('○' in p and p != '○ ' for p in need), 'a circle must start a cell and be followed by a space'
-    rows = sheet_rows(strips(need - {'○ '}))
-    sheet_h = (struct.unpack_from('<I', pat)[0] + 14) // 15
-    assert len(rows) <= sheet_h, 'screen text needs %d sheet rows, the sheet has %d' % (len(rows), sheet_h)
+def text_img(text, outline):
+    """text in Spleen 8x16 (pixel 15), each glyph outlined in pixel outline inside its own 8 px, so any two
+    neighbouring characters of a strip look the same as in a line"""
+    img = saturn_ui._render_line_img(text, len(text))
+    if outline:
+        for k in range(len(text)):
+            ring = labels.ring([row[8 * k:8 * k + 8] for row in img], outline, {15})
+            for row, r in zip(img, ring):
+                row[8 * k:8 * k + 8] = r
+    return img
+
+
+def _cell(x, y):
+    """the cell for the 16x16 window at sheet pixel (x, y)"""
+    assert x % 2 == 0 and x + 16 <= 240 and (y + 16 <= HALF or y >= HALF), (x, y)
+    return (y - HALF) << 8 | x | 1 if y >= HALF else y << 8 | x
+
+
+def apply(pat, tbl, screens, outline=None):
+    """(new PAT, new TBL): the screens' lines drawn from strips; the tiles still used elsewhere kept"""
+    ms = maps(tbl)
+    assert len(screens) == len(ms), 'one screen per map'
+    old = lambda c: (c & 0xfe, (c >> 8) + (HALF if c & 1 else 0))     # sheet pixel of a cell
+    grids = []
+    for (off, w, h), lines in zip(ms, screens):
+        g = [('old', old(c)) for c in struct.unpack_from('<%dH' % (w * h), tbl, off)]
+        for x, y, text, cw in lines:
+            for r in range(y // 16, (y + 15) // 16 + 1):
+                for c in range(x // 16, (x + max(cw, 8 * len(text)) - 1) // 16 + 1):
+                    g[r * w + c] = ('pair', '  ', 0)
+        for x, y, text, _ in lines:
+            assert x % 8 == 0 and y % 8 == 0, 'lines sit on the 8-px grid: %r' % text
+            if x % 16:
+                x, text = x - 8, ' ' + text
+            assert x + 8 * len(text) <= 16 * w, 'line too long: %r' % text
+            for j in range(0, len(text), 2):
+                p = text[j:j + 2].ljust(2)
+                assert '○' not in p or p == '○ ' and y % 16 == 0 and screens is ERR, 'a circle (ERR only) starts a cell, then a space'
+                for dy in ((0,) if y % 16 == 0 else (-8, 8)):
+                    if p == '○ ':
+                        k, r, c = JP_CIRCLE
+                        e = ('old', old(struct.unpack_from('<H', tbl, ms[k][0] + 2 * (r * ms[k][1] + c))[0]))
+                    else:
+                        e = ('pair', p, dy)
+                    g[(y // 16 + (dy > 0)) * w + x // 16 + j // 2] = e
+        grids.append(g)
+    need = {e[1] for g in grids for e in g if e[0] == 'pair'}
+    margin = 8 if any(e[2] for g in grids for e in g if e[0] == 'pair') else 0     # lines half a cell down
+    rows = sheet_rows(strips(need))
+    height = 16 * ((struct.unpack_from('<I', pat)[0] + 14) // 15)
+    tops, y = [], margin
+    while len(tops) < len(rows):
+        if y - margin < HALF < y + 16 + margin:
+            y = HALF + margin
+            continue
+        assert y + 16 + margin <= height, 'screen text needs more sheet rows than the %d px of the sheet' % height
+        tops.append(y)
+        y += 16 + margin
+    src = [[pat[4 + y * 120 + x // 2] >> 4 * (x & 1) & 15 for x in range(240)] for y in range(height)]
+    sheet = [[0] * 240 for _ in range(height)]
     cell = {}
-    for r, row in enumerate(rows):
+    for row, t in zip(rows, tops):
+        for y, line in enumerate(text_img(row, outline)):
+            sheet[t + y][:len(line)] = line
         for k in range(len(row) - 1):
-            cell.setdefault(row[k:k + 2], r * 16 << 8 | k * 8)
-    new_pat = bytearray(len(pat))
-    new_pat[:4] = pat[:4]
-    for r, row in enumerate(rows):
-        img = saturn_ui._render_line_img(row, SLOTS)
-        for y in range(16):
-            o = 4 + (r * 16 + y) * 120
-            new_pat[o:o + 120] = bytes(img[y][x] | img[y][x + 1] << 4 for x in range(0, 240, 2))
-    if '○ ' in need:         # the Japanese circle tile, copied whole after the last strip
-        k, row, col = JP_CIRCLE
-        off, w, _ = maps(tbl)[k]
-        src = struct.unpack_from('<H', tbl, off + 2 * (row * w + col))[0]
-        r, s = len(rows) - 1, len(rows[-1]) + len(rows[-1]) % 2
-        assert s + 2 <= SLOTS and not src & 1, 'no room for the circle tile'
-        for y in range(16):
-            a, b = 4 + ((src >> 8) + y) * 120 + (src & 0xff) // 2, 4 + (r * 16 + y) * 120 + s * 4
-            new_pat[b:b + 8] = pat[a:a + 8]
-        cell['○ '] = r * 16 << 8 | s * 8
-    assert need <= set(cell), 'pairs missing from the strips'
+            cell.setdefault(row[k:k + 2], (8 * k, t))
+    used = [(0, t - margin, 8 * len(row), t + 16 + margin) for row, t in zip(rows, tops)]
+    free = [(x, y) for y in range(0, height, 16) for x in range(0, 240, 16)
+            if not any(x < x1 and x + 16 > x0 and y < y1 and y + 16 > y0 for x0, y0, x1, y1 in used)]
+    art = sorted({e[1] for g in grids for e in g if e[0] == 'old'})
+    assert len(art) <= len(free), 'no room for %d kept tiles (%d free)' % (len(art), len(free))
+    moved = dict(zip(art, free))
+    for (ox, oy), (x, y) in moved.items():
+        for k in range(16):
+            sheet[y + k][x:x + 16] = src[oy + k][ox:ox + 16]
+    new_pat = bytearray(pat[:4])
+    for line in sheet:
+        new_pat += bytes(line[x] | line[x + 1] << 4 for x in range(0, 240, 2))
     new_tbl = bytearray(tbl)
-    for (off, w, h), (row0, lines) in zip(maps(tbl), messages):
-        cells = [cell['  ']] * (w * h)
-        for i, line in enumerate(lines):
-            assert len(line) <= 2 * (w - LEFT - 2), 'line too long: %r' % line
-            for j, p in enumerate(pairs_of(line)):
-                cells[(row0 + i) * w + LEFT + j] = cell[p]
+    for (off, w, h), g in zip(ms, grids):
+        cells = [_cell(*moved[e[1]]) if e[0] == 'old' else _cell(cell[e[1]][0], cell[e[1]][1] + e[2]) for e in g]
         struct.pack_into('<%dH' % (w * h), new_tbl, off, *cells)
+    assert len(new_pat) == len(pat), 'the sheet changed size'
     return bytes(new_pat), bytes(new_tbl)

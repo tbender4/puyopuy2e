@@ -14,7 +14,7 @@ class BlockPIL:
 sys.meta_path.insert(0, BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import ps1_build, ps1_iso, ps1_screens, saturn_ui
+import ps1_build, ps1_iso, ps1_screens
 from saturn_iso import SECTOR_RAW
 
 src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'ps1', 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin')
@@ -80,18 +80,27 @@ for (off, _), want in zip(ps1_build.TUT_REFS, (9, 3)):
     assert pages == want, 'tutorial script at 0x%x: %d pages' % (off, pages)
 print('PASS text: 12 English tutorial pages in 2 scripts')
 
-# 3. ERR: every text cell's 16x16 window shows its character pair (cells are pixel u/v into the sheet)
-pat, tbl = repl[ps1_build.ERR_PAT], repl[ps1_build.ERR_TBL]
-rows = (struct.unpack_from('<I', pat)[0] + 14) // 15
-px = lambda x, y: pat[4 + y * 120 + x // 2] >> 4 * (x & 1) & 15
-for (off, w, h), (row0, lines) in zip(ps1_screens.maps(tbl), ps1_screens.ERR_EN):
-    cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
-    assert all(c & 0xff <= 224 and not c & 1 and (c >> 8) + 16 <= rows * 16 for c in cells)
-    for i, line in enumerate(lines):
-        for j in range(0, len(line), 2):
-            p = line[j:j + 2].ljust(2)
-            if '○' in p:
-                continue
-            c, img = cells[(row0 + i) * w + ps1_screens.LEFT + j // 2], saturn_ui._render_line_img(p, 2)
-            assert all(px((c & 0xff) + x, (c >> 8) + y) == img[y][x] for y in range(16) for x in range(16)), p
-print('PASS ERR: every cell shows its text')
+# 3. screens: every line's pixels, read through the map cells, show its text (the circle tile aside);
+# every cell no line clears still shows its original 16x16 pixels (the art repack)
+win = lambda p, c, x, y: p[4 + ((c >> 8) + 240 * (c & 1) + y) * 120 + ((c & 0xfe) + x) // 2] >> 4 * (x & 1) & 15
+for name, screens, outline in ps1_build.SCREENS:
+    pat, tbl = repl[name + '.PAT'], repl[name + '.TBL']
+    with open(src, 'rb') as f:
+        opat, otbl = (ps1_iso.read_file(f, name + ext, entries) for ext in ('.PAT', '.TBL'))
+    height = 16 * ((struct.unpack_from('<I', pat)[0] + 14) // 15)
+    for (off, w, h), lines in zip(ps1_screens.maps(tbl), screens):
+        cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
+        assert all(c & 0xfe <= 224 and (c >> 8) + 16 + 240 * (c & 1) <= height for c in cells), name
+        ocells = struct.unpack_from('<%dH' % (w * h), otbl, off)
+        cleared = {(r, c) for x, y, t, cw in lines for r in range(y // 16, (y + 15) // 16 + 1)
+                   for c in range(x // 16, (x + max(cw, 8 * len(t)) - 1) // 16 + 1)}
+        assert all(win(pat, cells[i], x, y) == win(opat, ocells[i], x, y) for i in range(w * h)
+                   if divmod(i, w) not in cleared for y in range(16) for x in range(16)), (name, 'art moved wrong')
+        px = lambda x, y: win(pat, cells[y // 16 * w + x // 16], x % 16, y % 16)
+        for x, y, text, _ in lines:
+            img = ps1_screens.text_img(text.replace('○', ' '), outline)
+            for k, ch in enumerate(text):
+                if '○' not in text[k - 1:k + 1]:
+                    assert all(px(x + 8 * k + i, y + j) == img[j][8 * k + i] for j in range(16) for i in range(8)), \
+                        (name, text, k)
+    print('PASS %s: every line shows its text, the art is kept' % name)
