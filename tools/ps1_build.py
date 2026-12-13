@@ -143,9 +143,9 @@ def apply_credits(exe, sfont, at):
     return bytes(img), at
 
 
-def apply_subtitles(exe, fnt, at):
-    """the cutscene subtitle hooks after the credit lines (which end at `at`), their font into KANJI.DAT;
-    returns KANJI.DAT"""
+def apply_subtitles(exe, fnt, at, tail):
+    """the cutscene subtitle hooks after the credit lines (which end at `at`), their font into KANJI.DAT, and
+    `tail` (the one cue block too big for its script) after the font's scratch; returns KANJI.DAT"""
     code_at, code, patches = ps1_subs.hooks()
     assert at <= code_at and code_at + len(code) <= TUT_END, 'subtitle hooks: no room'
     exe[code_at:code_at + len(code)] = code
@@ -154,6 +154,8 @@ def apply_subtitles(exe, fnt, at):
         struct.pack_into('<I', exe, ram - RAM, new)
     fnt = bytearray(fnt)
     ps1_subs.put_font(fnt)
+    assert not any(fnt[ps1_subs.SCRATCH_END:]) and len(tail) <= len(fnt) - ps1_subs.SCRATCH_END, 'KANJI.DAT tail'
+    fnt[ps1_subs.SCRATCH_END:ps1_subs.SCRATCH_END + len(tail)] = tail
     return bytes(fnt), code_at + len(code)
 
 
@@ -205,12 +207,15 @@ def build(src_bin):
         show_ents = ps1_screens.show_unpack(fld)
         ps1_credits.apply_ents(show_ents)
         ps1_screens.show_skit_art(show_ents)
+        tail = b''
         for entry, lines in SUBTITLES.items():
-            show_ents[entry] = ps1_subs.append(show_ents[entry], lines)
+            show_ents[entry], t = ps1_subs.append(show_ents[entry], lines)
+            assert not (t and tail), 'shortcut: one cue block fits KANJI.DAT\'s tail; a second needs an offset in the marker'
+            tail = tail or t
         screens['SHOW/SHOW.FLD'] = ps1_screens.show_pack(show_ents, len(fld))
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
     sf, at = apply_credits(exe, sfont, at)
-    fnt, at = apply_subtitles(exe, fnt, at)
+    fnt, at = apply_subtitles(exe, fnt, at, tail)
     apply_story(exe, at)
     return {EXE: bytes(exe), FONT_FILE: fnt, SFONT: sf, **screens}

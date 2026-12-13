@@ -6,14 +6,19 @@ text])], frames on the skit counter 0x800b1328 (XA offset already added). The PS
 224-line picture (sprite coordinates = Saturn's; measured on a skit and an ending).
 
 Block: u16 offset of lane 1's stream; lane 0's stream; lane 1's stream; u16 block length; 'SB' (the load
-hook finds the block from the entry size). Stream: per cue start u16, end u16, x / 2, y,
-bottom text NUL, SPEAKER text NUL ('' = the bottom text); start 0xffff ends it. Numbers little-endian."""
+hook finds the block from the entry size; length 0 = the block is in KANJI.DAT at SCRATCH_END instead, for the one
+entry whose script + block would not fit SCRIPT_BUF). Stream: per cue start u16, end u16, x / 2, y,
+bottom text NUL, SPEAKER text NUL ('' = the bottom text); start 0xffff ends it. Numbers little-endian.
+A cue with y < TOP is drawn at its own (x, y) in SUBTITLES mode too (above a staff roll).
+Frames >= RESET are on the counter after the post-credit voice track restarts it (ending 150)."""
 import struct
 import ps1_mips
 from font import font6, small_text
 from subtitles import SUBTITLE_BOTTOM, SUBTITLE_GAP, SUBTITLE_STACK, lanes
 
 SCRIPT_BUF = 4096       # the skit loader's script buffer at 0x8011021c
+TOP = 40                # cues above this y: see the docstring (the lowest SPEAKER y is 46)
+RESET = 0x8000          # added to the counter once XA_CALL ran (counters stay below it)
 MARK = b'SB'
 LANE_W, LANE_H, PITCH = 320, 27, 13
 BOTTOM_Y = SUBTITLE_BOTTOM[1]
@@ -49,10 +54,14 @@ def block(lines):
 
 
 def append(script, lines):
+    """(SHOW.FLD entry, block for KANJI.DAT's tail or b'' when the block fits after the script)"""
     assert not script.endswith(MARK)
-    out = script + block(lines)
+    b = block(lines)
+    if len(script) + len(b) <= SCRIPT_BUF:
+        return script + b, b''
+    out = script + b'\0\0' + MARK
     assert len(out) <= SCRIPT_BUF, 'script + subtitles %d bytes' % len(out)
-    return out
+    return out, b
 
 
 # Font for the hooks, in KANJI.DAT's unused slots 127..256 (file 0xfe0.., resident at 0x800e1308): per code
@@ -107,12 +116,15 @@ def raster(text):
 CODE_AT = 0xc418                # EXE offset: after the English tutorials and credit lines, up to TUT_END
 EXE_RAM = 0x80020000 - 0x800
 STUB, OTAG_CALL, LOADS = 0x80059c38, 0x800737f0, (0x80062224, 0x80062a5c)
+XA_CALL, XA_PLAY = 0x8003bed8, 0x80063c10    # the only call of the post-credit XA switch (clears the counter)
 SHOW_LOAD, DRAW_OTAG, LOAD_IMAGE, DRAW_SYNC = 0x8006fd38, 0x8007fe58, 0x8007fb1c, 0x8007f8f4
 SCRIPT, STORY, COUNTER = 0x8011021c, 0x800b14fc, 0x800b1328
 VRAM_X, VRAM_Y, CLUT_Y = 384, 320, 384
-# data at CODE_AT: flag, block, lane 0 (cue pointer, drawn cue), lane 1, CLUT rect, CLUT, row rect, 2 x prims
+# data at CODE_AT: flag, block, lane 0 (cue pointer, drawn cue), lane 1, CLUT rect, CLUT, row rect, 2 x prims,
+# counter offset (0 or RESET)
 FLAG, BLK, LANE, RECT_C, CLUT, RECT_R, PRIM = 0, 4, 8, 24, 32, 64, 72
-CODE = PRIM + 2 * 64            # per lane: DR_MODE page 384 (3 words), SPRT 256 (5), DR_MODE page 448, SPRT 64
+BASE = PRIM + 2 * 64            # per lane: DR_MODE page 384 (3 words), SPRT 256 (5), DR_MODE page 448, SPRT 64
+CODE = BASE + 4
 
 
 def _data(d):
@@ -144,19 +156,25 @@ def hooks():
     a.label('mark')
     a.la('t0', d); a.li('t1', 1); a.jr('ra'); a.sw('t1', FLAG, 't0')
 
+    # in place of XA_CALL's jal XA_PLAY: cues from now on are at RESET + the restarted counter
+    a.label('reset')
+    a.la('t0', d); a.li('t1', RESET); a.j(XA_PLAY); a.sw('t1', BASE, 't0')
+
     # script load: call the loader, then find the block from the entry size (v0, 0 = failed)
     a.label('load')
     a.addiu('sp', 'sp', -24); a.sw('ra', 16, 'sp')
     a.jal(SHOW_LOAD); a.nop()
     a.lw('ra', 16, 'sp'); a.addiu('sp', 'sp', 24)
     a.la('t0', d)
-    a.sw('zero', BLK, 't0'); a.sw('zero', LANE + 4, 't0'); a.sw('zero', LANE + 12, 't0')
+    a.sw('zero', BLK, 't0'); a.sw('zero', LANE + 4, 't0'); a.sw('zero', LANE + 12, 't0'); a.sw('zero', BASE, 't0')
     a.beq('v0', 'zero', 'load_ret'); a.nop()
     a.la('t1', SCRIPT); a.addu('t1', 't1', 'v0')
     a.lbu('t2', -2, 't1'); a.li('t4', MARK[0]); a.bne('t2', 't4', 'load_ret')
     a.lbu('t2', -1, 't1'); a.li('t4', MARK[1]); a.bne('t2', 't4', 'load_ret')
     u16('t2', 't3', -4, 't1')
-    a.subu('t1', 't1', 't2')                    # block start
+    a.bne('t2', 'zero', 'in_script'); a.subu('t1', 't1', 't2')     # block start
+    a.la('t1', KANJI_RAM + SCRATCH_END)         # length 0: the block lives in KANJI.DAT's tail
+    a.label('in_script')
     a.sw('t1', BLK, 't0')
     a.addiu('t2', 't1', 2); a.sw('t2', LANE, 't0')
     u16('t2', 't3', 0, 't1')
@@ -178,8 +196,9 @@ def hooks():
     a.lbu('s2', STORY & 0xffff, 't0'); a.nop()  # mode: 1 SUBTITLES, 2 SPEAKER
     a.addiu('t0', 's2', -1); a.sltiu('t0', 't0', 2)
     a.beq('t0', 'zero', 'draw_out'); a.lui('t0', COUNTER >> 16)
-    a.lw('s1', COUNTER & 0xffff, 't0')          # t
-    a.li('s0', 0)
+    a.lw('s1', COUNTER & 0xffff, 't0')
+    a.lw('t0', BASE, 's3'); a.li('s0', 0)
+    a.addu('s1', 's1', 't0')                    # t
     a.label('lane')
     a.sll('t0', 's0', 3); a.addu('t0', 's3', 't0')
     a.lw('t1', LANE, 't0'); a.nop()
@@ -238,6 +257,8 @@ def hooks():
     a.move('s7', 'a1')
     a.la('s6', d)
     a.li('t0', 2); a.beq('a2', 't0', 'speaker'); a.addiu('s0', 'a0', 6)
+    a.lbu('t3', 5, 'a0'); a.nop()
+    a.sltiu('t4', 't3', TOP); a.bne('t4', 'zero', 'speaker'); a.nop()   # a top cue: placed as in SPEAKER
     assert SUBTITLE_STACK == 15
     a.sll('t1', 's7', 4); a.subu('t1', 't1', 's7')     # SUBTITLE_STACK * lane
     a.li('t2', BOTTOM_Y); a.subu('t2', 't2', 't1')     # y
@@ -352,5 +373,5 @@ def hooks():
     j = lambda t: 2 << 26 | t >> 2 & 0x3ffffff
     jal = lambda t: 3 << 26 | t >> 2 & 0x3ffffff
     patches = [(STUB, 0x03e00008, j(lab['mark'])), (OTAG_CALL, jal(DRAW_OTAG), jal(lab['draw']))]
-    patches += [(at, jal(SHOW_LOAD), jal(lab['load'])) for at in LOADS]
+    patches += [(at, jal(SHOW_LOAD), jal(lab['load'])) for at in LOADS] + [(XA_CALL, jal(XA_PLAY), jal(lab['reset']))]
     return CODE_AT, code, patches

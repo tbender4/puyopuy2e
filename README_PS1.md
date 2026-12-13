@@ -71,11 +71,14 @@ staff roll is redrawn in English.
   (Cosmos Computer)
 
 #### Skits
-`STORY DEMO` offers `OFF`, `SUBTITLES`, `SPEAKER`, and `SIGNS ONLY`.
-Small signs and sound effects keep the Japanese artwork with English text alongside it.
+All 74 skits have timed subtitles, timed to the PlayStation's re-recorded voices. `STORY DEMO` offers:
+  - `OFF`: no skits
+  - `SUBTITLES`: English subtitles at the bottom (default)
+  - `SPEAKER`: English subtitles next to whoever speaks
+  - `SIGNS ONLY`: only the translated on-screen signs, no voice subtitles
 
-### Still in progress
-Timed English subtitles currently cover one skit and one ending.
+Small signs and sound effects keep the Japanese artwork with English text alongside it.
+All endings are subtitled on the bottom like `SUBTITLES` mode.
 
 ### Special Thanks
 

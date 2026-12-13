@@ -228,9 +228,14 @@ for e, old, new in [(8, '01091e7800', '01091eee00'), (8, '03a0cf0100010000', '03
                     (42, 'a0ffe0ff093a', 'a0ffc0ff093a'), (46, '0315cb01a6009e00', '0315cb0196009e00')]:
     assert scripts[e].count(bytes.fromhex(old)) == 1
     scripts[e] = scripts[e].replace(bytes.fromhex(old), bytes.fromhex(new))
+in_kanji = []       # entries whose cue block does not fit after the script: an empty marker, the block in KANJI.DAT
 for e, prefix in scripts.items():
     suffix = ps1_subs.block(subtitles_ps1.SUBTITLES[e]) if e in subtitles_ps1.SUBTITLES else b''
+    if len(prefix) + len(suffix) > ps1_subs.SCRIPT_BUF:
+        in_kanji.append(e)
+        suffix = b'\0\0' + ps1_subs.MARK
     assert nents[e] == prefix + suffix, e
+assert in_kanji == [154], in_kanji
 show_expected = {9: {30, 31}, 15: {10}, 43: {55, 56, 57, 58}, 47: {36}, 61: {24}, 69: {15, 16},
                  71: {14, 15, 16, 17}, 73: {33, 34}, 91: {49, 50}, 107: {52, 53}, 143: {25}}
 for entry, want in show_expected.items():
@@ -272,7 +277,7 @@ except AssertionError as error:
     assert 'more than two' in str(error)
 else:
     raise AssertionError('accepted three simultaneous subtitles')
-worst = min((ps1_subs.SCRIPT_BUF - len(ps1_subs.append(oents[e], lines)), e) for e, lines in SUBTITLES.items())
+worst = min((ps1_subs.SCRIPT_BUF - len(ps1_subs.append(oents[e], lines)[0]), e) for e, lines in SUBTITLES.items())
 for e, lines in SUBTITLES.items():
     blk = ps1_subs.block(lines)
     assert blk.endswith(ps1_subs.MARK) and struct.unpack_from('<H', blk, len(blk) - 4)[0] == len(blk), e
@@ -287,6 +292,14 @@ for e, lines in SUBTITLES.items():
     clamp = lambda x, t: min(max(x, ps1_subs.width(t) // 2 + 4), 316 - ps1_subs.width(t) // 2)
     want = [(a, b, clamp(x, (s or [t])[0]) // 2 * 2, y, t, (s or [t])[0]) for a, b, (x, y), t, *s in lines]
     assert sorted(cues) == sorted(want), e
+assert subtitles_ps1.R == ps1_subs.RESET
+for e, lines in SUBTITLES.items():          # in a stacked pair each speaker keeps one line (top or bottom)
+    ls = lanes(sorted(lines)) + [[]]
+    under = {c[2] for c in ls[0] if any(t[0] < c[1] and c[0] < t[1] for t in ls[1])}
+    assert not under & {c[2] for c in ls[1]}, 'entry %d: a speaker is stacked both above and below' % e
+tops = sorted((e, l[0]) for e, lines in SUBTITLES.items() for l in lines if l[2][1] < ps1_subs.TOP)
+assert tops == [(154, 4133), (154, 4296)], tops      # drawn at their own y in SUBTITLES mode: no SPEAKER variant
+assert all(len(l) == 4 for l in SUBTITLES[154] if l[2][1] < ps1_subs.TOP)
 print('PASS subtitles: %d entries decode back and fit their script buffer (tightest: entry %d, %d B spare)'
       % (len(SUBTITLES), worst[1], worst[0]))
 
@@ -300,9 +313,11 @@ one = sorted({t for lines in SUBTITLES.values() for line in lines for t in line[
 for t in one:
     assert _pixels(ps1_subs.raster(t)) == _pixels(saturn_cutscenes._subtitle_img(t, 15, 1)), t
 kanji = bytearray(repl[ps1_build.FONT_FILE])
-kanji[ps1_subs.FONT_AT:ps1_subs.SCRATCH_END] = bytes(ps1_subs.SCRATCH_END - ps1_subs.FONT_AT)
+kanji[ps1_subs.FONT_AT:] = bytes(len(kanji) - ps1_subs.FONT_AT)
 ps1_subs.put_font(kanji)
-assert kanji == repl[ps1_build.FONT_FILE], 'KANJI.DAT: the subtitle font'
+tail = ps1_subs.block(subtitles_ps1.SUBTITLES[in_kanji[0]])
+kanji[ps1_subs.SCRATCH_END:ps1_subs.SCRATCH_END + len(tail)] = tail
+assert kanji == repl[ps1_build.FONT_FILE], 'KANJI.DAT: the subtitle font and the cue block of entry %d' % in_kanji[0]
 print('PASS subtitle font: %d one-line captions match Saturn pixel for pixel' % len(one))
 
 # 9. STORY DEMO: the picker indexes four 16-byte lists, each pointing at its padded value
