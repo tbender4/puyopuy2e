@@ -45,7 +45,10 @@ ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
                                    (10, ps1_screens.mode_select, None),
                                    (24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE)),
                    'GM/OVER.DAT': ((0, ps1_screens.continue_prompt, None), (5, ps1_screens.record_modes, None)),
-                   'OP/DEMO.DAT': ((20, ps1_screens.tutorial_titles, None),),
+                   'OP/DEMO.DAT': ((20, ps1_screens.tutorial_titles, None),
+                                   (24, lambda p, t: ps1_screens.tutorial_here(p, t, 0, ((56, 16),)), None),
+                                   (26, lambda p, t: ps1_screens.tutorial_here(p, t, 2, ((24, 40), (88, 24))), None),
+                                   (28, ps1_screens.tutorial_allclear, None)),
                    'GM/GAME.DAT': ((0, ps1_screens.PAUSE, None),)}
 ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa)),     # Nomi portraits: tower,
                                    (8, lambda d: ps1_screens.here(d, 9, 7, 0xc)),     # Tsuu select palette

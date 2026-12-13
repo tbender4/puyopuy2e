@@ -386,17 +386,21 @@ def apply_aids(streams):
 ALL_CLEAR = "ALL CLEAR"
 
 
-def apply_allclear(streams, blank=0x1c):
-    # 全消し in the tutorial's ALL CLEAR page: the box inside is 12 x 3 cells at 0x270 of
-    # the map stream 0x45503 (rows 14 words apart), tiles of the tutorial stream 0x91545;
-    # yellow (a) outlined (1), the bottom of each letter darker (9)
+def allclear_img():
     img = [[0] * 96 for _ in range(8)] + render(ALL_CLEAR, 96, 16, 0xa, 0x1)
     for x in range(96):          # (the text on cell rows 1 and 2 only: there are 20 tiles)
         for y in range(23, -1, -1):
             if img[y][x] == 0xa:
                 img[y][x] = 0x9
                 break
-    gfx.replace_block(streams.get(0x91545), streams.get(0x45503), 0x270, 12, 3, img,
+    return img
+
+
+def apply_allclear(streams, blank=0x1c):
+    # 全消し in the tutorial's ALL CLEAR page: the box inside is 12 x 3 cells at 0x270 of
+    # the map stream 0x45503 (rows 14 words apart), tiles of the tutorial stream 0x91545;
+    # yellow (a) outlined (1), the bottom of each letter darker (9)
+    gfx.replace_block(streams.get(0x91545), streams.get(0x45503), 0x270, 12, 3, allclear_img(),
                       row_stride=14, blank=blank)
 
 

@@ -400,6 +400,30 @@ def tutorial_titles(pat, tbl):
     return [[]] + [changed_cells(map_img(pat, tbl, k), titles.title_img(t)) for k, t in enumerate(titles.TITLES, 1)]
 
 
+def tutorial_here(pat, tbl, m, spots):
+    """OP/DEMO.DAT tutorial diagrams: replace 16x8 ここ labels at spots with HERE (3x5 capitals, colour 1)"""
+    old = map_img(pat, tbl, m)
+    new = [row[:] for row in old]
+    strip = labels.tiny_strip('HERE', 16, 1)
+    for x0, y0 in spots:
+        for y, row in enumerate(strip):
+            new[y0 + y][x0:x0 + 16] = row
+    out = [[] for _ in maps(tbl)]
+    out[m] = changed_cells(old, new)
+    return out
+
+
+def tutorial_allclear(pat, tbl):
+    """OP/DEMO.DAT entries 28 (PAT) and 29 (TBL): map 1 is the ALL CLEAR tutorial box (全消し -> ALL CLEAR)"""
+    old = map_img(pat, tbl, 1)
+    new = [row[:] for row in old]
+    for y in range(40, 62):
+        new[y][8:104] = [0] * 96
+    for y, row in enumerate(labels.allclear_img()[8:]):
+        new[44 + y][8:104] = row
+    return [[], changed_cells(old, new), []]
+
+
 # GM/GAME.DAT: the match texts are the arcade's art (pixel for pixel, the same sprite layouts): its English
 RULE_LABELS = ((range(3, 6), 'NORMAL RULES'), (range(6, 8), 'POINT PUYO'), (range(8, 11), 'HARD PUYO 1'),
                (range(11, 14), 'HARD PUYO 2'))                # 2: in the match's black boxes (PS1 only)
