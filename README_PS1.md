@@ -12,8 +12,56 @@ staff roll is redrawn in English.
 ![Title screen in BizHawk](screenshots/ps1/title_en.png)
 ![Difficulty select](screenshots/ps1/difficulty_en.png)
 
-> **Status:** In progress on branch `ps1`. All visual text, menus, tutorials, match graphics, skit
-> signs/captions, and the staff roll are translated. Story skit and ending subtitles are next.
+> **Status:** Menus, tutorials, match graphics, skit signs and the staff roll are translated.
+> Timed subtitles are in progress.
+
+## Base disc
+
+A raw `.bin`/`.cue` dump with one track (Redump 8314, `SLPS-00530` / `SLPS-91194`):
+
+| File | Size | CRC32 |
+|---|---|---|
+| `Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin` | 502,810,560 | `45cdf1fa` |
+
+## Patch
+
+Each [release](https://github.com/tbender4/puyopuy2e/releases) has
+`puyopuy2e-ps1-vX.Y.bps` (X.Y: the version number) and a patcher for convenience.
+
+Use the default patch for a US BIOS or the `-jp.bps` variant for a Japanese BIOS.
+
+### Linux/macOS
+```sh
+./patch.sh "Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" puyopuy2e-ps1-vX.Y.bps
+```
+
+### Windows
+```powershell
+powershell -ExecutionPolicy Bypass -File .\patch.ps1 "Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" puyopuy2e-ps1-vX.Y.bps
+```
+
+Both write `Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin` and a matching `.cue`
+next to the original. Open the new `.cue` in your emulator.
+
+Both patchers accept a custom output `.bin` as the third argument and write a single-track
+MODE2/2352 cue sheet. The shell patcher uses Perl with Compress::Zlib or Python 3 for CRC checks.
+
+A BPS-capable patcher works as well. Copy the original cue sheet and change its `FILE` line
+to the patched BIN name.
+
+## Build From Source
+
+A Python script is available (see [build and release notes](docs/ps1.md)).
+
+```sh
+python3 make_puyopuy2e_ps1.py [--region jp] ["Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" | FOLDER] [OUT_DIR]
+```
+
+The default input is `ps1/` and the default output `dist/ps1/`. Replaced files fit in
+their original sectors. The builder regenerates Form 1 EDC and ECC for each changed sector.
+
+### Options
+- `--region` sets the disc region to `us` (default) or `jp`.
 
 ## Highlights
 
@@ -37,52 +85,10 @@ staff roll is redrawn in English.
 |---|---|
 | ![Practice courses](screenshots/ps1/practice_en.png) | ![Act Against AIDS message](screenshots/ps1/aaa_en.png) |
 
-## Build From Source
+## What is translated
 
-Requires Python 3. Place the base `.bin` and `.cue` in `ps1/` and run:
-
-```sh
-python3 make_puyopuy2e_ps1.py ["Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" | FOLDER] [OUT_DIR]
-```
-
-- Default input: `ps1/`
-- Default output: `dist/ps1/Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin` and `.cue`
-- All replaced files fit in place within their original disc sectors, with Form 1 EDC and ECC P/Q
-  regenerated for every modified sector.
-
-### Base disc
-
-This patches Redump disc **8314** (Rev 1, `SLPS-00530` / `SLPS-91194`),
-single-track raw `.bin`/`.cue` dump:
-
-| File | Size | CRC32 |
-|---|---|---|
-| `Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin` | 502,810,560 | `45cdf1fa` |
-
-## Test
-
-```sh
-python3 tools/test_ps1.py [ORIGINAL_BIN]
-```
-
-Test suite does the following:
-- Verifies the Form 1 EDC/ECC encoder against 300 original sectors
-- Confirms only replaced-file sectors change and read back cleanly
-- Checks the 12 relocated tutorial pages
-- Verifies every rendered screen and staff-roll line
-- Validates sprite record bounds and VRAM non-overlap
-
-## Emulator Notes
-
-- Tested in **BizHawk 2.11.1** (Nymashock core) with a Japanese PlayStation BIOS (`scph5500.bin`,
-  v3.0J, MD5 `8dd7d5296a650fac7319bce665a6a53c`).
-- Because every modified Form 1 sector has regenerated EDC and ECC, the disc boots cleanly in
-  strict emulators (BizHawk Nymashock, Mednafen, DuckStation, PCSX-Redux) without ECC correction
-  reverting patched sectors.
-
-## What Is Translated
-
-### Shared with arcade, Mega Drive, and Saturn
+### Shared with the arcade, Mega Drive, and Saturn versions
+- Level select
 - Title logo (`Puyo Puyo 通`)
 - The 12 attract tutorial pages (Spleen 8x16 text engine), tutorial titles, `ALL CLEAR` box, and
   `HERE` diagram labels
@@ -93,17 +99,18 @@ Test suite does the following:
 - Continue screen (`CONTINUE?`) and Act Against AIDS attract card (`COURAGE AND LOVE` + three
   English bullets)
 
-### Shared with Mega Drive and Saturn
+### Shared with the Mega Drive and Saturn versions
 - Mode select (`1 PLAYER PUYO`, `2 PLAYER PUYO`, `ENDLESS PUYO`, `OPTIONS`), 2P rule select and
   descriptions, Rule Editor (`OPT/EDIT` + nuisance values), and OPTION 1/2 romaji (`OFFSET`,
   `RULE SET`, `STORY DEMO`, `CHAIN LIMIT`, `MAX CHAIN`, `COCKATRICE`)
 
-### Shared with Saturn
+### Shared with the Saturn version
 - Difficulty cards (`PRACTICE`, `NORMAL`, `TSUU`), save file select and delete data, Tsuu character
   select (`START!`), bonus video titles (`PUYO PUYO TSUU TV AD`, `HIGH-TECH STRATEGY`), and
   `SHOW/SHOW.FLD` skit art (Nomi's six signs and Cockadoodle's two vertical caption strips)
 
 ### PlayStation only
+- Both Normal mode bad ending pictures in `OP/END.DAT`
 - Tilted `DEFINITIVE EDITION` stamp (`OP/DEMO.DAT` 31)
 - Practice course cards (`BEGINNER`, `SKILLED`, `GRADUATE`)
 - Memory card messages (`OPT/ERR`) and save file title
@@ -114,10 +121,64 @@ Test suite does the following:
   reflecting the PS1 voice cast (Minako Ozawa as Arle, Yushiro Otsuka as Schezo) and developer
   (Cosmos Computer)
 
+#### Skits
+`STORY DEMO` offers `OFF`, `SUBTITLES`, `SPEAKER`, and `SIGNS ONLY`.
+Small signs and sound effects keep the Japanese artwork with English text alongside it.
+
 ### Still in progress
-- Timed English subtitles for the `SHOW/SHOW.FLD` story skits and endings
-- Two PS1-only pictures in `OP/END.DAT` (left Japanese until their in-game triggers are located)
-- Release BPS patch integration in `make_ips.py`
+Timed English subtitles currently cover one skit and one ending.
+
+### Special Thanks
+
+A bulk of the translations are from Domino054's [translated cutscene videos](https://youtu.be/aKZwf3sSVWM). Thank you for graciously permitting its use!
+
+## Emulator Notes
+
+- Tested in **BizHawk 2.11.1** (Nymashock core) and **Mednafen** with a US PlayStation BIOS
+  (`scph5501.bin`, v3.0A, MD5 `490f666e1afb15b7362b406ed1cea246`). BizHawk accepts only the v3.0
+  BIOSes. A `--region jp` build needs a Japanese BIOS (`scph5500.bin`, v3.0J,
+  MD5 `8dd7d5296a650fac7319bce665a6a53c`).
+- Because every modified Form 1 sector has regenerated EDC and ECC, the disc boots cleanly in
+  strict emulators (BizHawk Nymashock, Mednafen, DuckStation, PCSX-Redux) without ECC correction
+  reverting patched sectors.
+
+Patched discs on original hardware require a modchip or an optical drive emulator.
+
+## Test
+
+```sh
+python3 tools/test_ps1.py [ORIGINAL_BIN]
+```
+
+- Verifies the Form 1 EDC/ECC encoder against the original sectors, including the license sector
+- Confirms only replaced-file sectors and the license sector change, and that they read back cleanly
+- Checks the 12 relocated tutorial pages
+- Verifies every rendered screen and staff-roll line
+- Validates sprite record bounds and VRAM non-overlap
+- Checks subtitle placement, script size, and the STORY DEMO options
+
+## Generate the release patch
+
+With the Rev 1 BIN in `ps1/`, run this from the repository root.
+
+```sh
+python3 make_ips.py --no-arcade --no-md --no-saturn --out dist/patches
+```
+
+This verifies the patch by applying it and writes `puyopuy2e-ps1.bps`, both helpers,
+the font license and SHA256SUMS.txt. Use `--ps1 PATH` for a BIN elsewhere.
+The full release build expects `ps1/` under `--roms-dir`. Pass `--no-ps1` to skip it.
+Add `--region jp` to generate `puyopuy2e-ps1-jp.bps` instead. Both regions use the same
+Japanese Rev 1 source BIN and one fixed logo regardless of `--logo`.
+
+### Automated releases
+
+Pushes to `main` build the US patch. For a manual GitHub Actions release, select
+`us` or `jp` under **PlayStation output region**. The choice applies only to PlayStation.
+Automatic JP tags end in `-jp` so both builds can coexist for the same commit.
+If you supply your own tag, use a separate one for each region.
+Discord shows the selected region and links to the run or release. The runner reads
+the Japanese Rev 1 BIN from `$ROM_DIR/ps1/` for both builds.
 
 ## Screenshots
 
@@ -148,6 +209,6 @@ Test suite does the following:
   PS1-specific staff and voice cast (Minako Ozawa, Yushiro Otsuka, Takafumi Tanida, Cosmos
   Computer) taken from the disc's staff roll and cross-checked with VGMdb, Wikipedia, and Behind
   The Voice Actors.
-- Text font: [Spleen](https://github.com/fcambus/spleen) 8x16 by Frederic Cambus
+- Text font: [Spleen](https://github.com/fcambus/spleen) 8x16 and 6x12 by Frederic Cambus
   (BSD 2-clause, `font/LICENSE-spleen`).
 - *Puyo Puyo Tsuu: Ketteiban* © Compile 1996. No game data is distributed.

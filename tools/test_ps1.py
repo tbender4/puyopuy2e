@@ -2,8 +2,8 @@
 """Stdlib-only test for the PlayStation build: usage test_ps1.py [ORIGINAL_BIN]
 
 The Form 1 encoder must reproduce original sectors bit for bit; the build may change only the
-sectors of the files it replaces, which must read back; the English tutorial scripts must chain
-from their new pointers."""
+sectors of the files it replaces (which must read back) and the license sector (NTSC-U); the
+English tutorial scripts must chain from their new pointers."""
 import os, struct, sys, tempfile
 
 class BlockPIL:
@@ -41,8 +41,8 @@ if not os.path.isfile(src):
 with open(src, 'rb') as f:
     entries = ps1_iso.parse_iso(f)
     exe = entries[ps1_build.EXE]
-    # 1. the encoder reproduces original Form 1 sectors (the system area 0-15 is not checked)
-    checked = range(16, exe['lba'] + exe['sectors'])
+    # 1. the encoder reproduces original Form 1 sectors (of the system area 0-15, only the license sector)
+    checked = [ps1_iso.LICENSE_LBA, *range(16, exe['lba'] + exe['sectors'])]
     for lba in checked:
         f.seek(lba * SECTOR_RAW)
         raw = f.read(SECTOR_RAW)
@@ -50,7 +50,7 @@ with open(src, 'rb') as f:
 print('PASS Form 1 encoder reproduces %d original sectors' % len(checked))
 
 repl = ps1_build.build(src)
-allowed = set()
+allowed = {ps1_iso.LICENSE_LBA}
 for name in repl:
     e = entries[name]
     allowed |= set(range(e['lba'], e['lba'] + e['sectors']))
@@ -70,12 +70,14 @@ with tempfile.TemporaryDirectory() as tmp:
                     if x[i:i + SECTOR_RAW] != y[i:i + SECTOR_RAW]:
                         changed.append(lba + i // SECTOR_RAW)
             lba += 256
-        assert changed and set(changed) <= allowed, 'sectors outside the replaced files changed: %s' % changed[:8]
+        assert changed and set(changed) <= allowed, 'unexpected sectors changed: %s' % changed[:8]
         out_entries = ps1_iso.parse_iso(b)
         for name in repl:
             assert ps1_iso.read_file(b, name, out_entries) == repl[name], '%s does not read back' % name
+        b.seek(ps1_iso.LICENSE_LBA * SECTOR_RAW + DATA)
+        assert b.read(2048) == ps1_iso.US_LICENSE, 'license sector is not NTSC-U'
 new = repl[ps1_build.EXE]
-print('PASS build: %d sectors changed (%s), the files read back' % (len(changed), ', '.join(repl)))
+print('PASS build: %d sectors changed (%s, NTSC-U license), the files read back' % (len(changed), ', '.join(repl)))
 
 # 2. the English tutorial scripts, followed from their new pointers
 for (off, _), want in zip(ps1_build.TUT_REFS, (9, 3)):

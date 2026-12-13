@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Apply Puyo Puyo 2 English patches (Mega Drive .ips, Arcade -ips.zip or Saturn .bps).
+  Apply Puyo Puyo 2 English patches (Mega Drive .ips, Arcade -ips.zip or Saturn/PlayStation .bps).
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\patch.ps1 "Puyo Puyo 2 (Japan) (v1.1).md" puyopuy2e-md-vX.Y.ips
 .EXAMPLE
@@ -67,6 +67,7 @@ function Assert-Base([byte[]]$Data, [string]$Sha1, [string]$Label) {
 function Read-Varint([byte[]]$P, [ref]$I) {
     [long]$data = 0; [long]$shift = 1
     while ($true) {
+        if ($I.Value -ge $P.Length - 12 -or $shift -gt 0x10000000) { throw 'Invalid BPS varint' }
         $x = $P[$I.Value]; $I.Value++
         $data += ($x -band 0x7f) * $shift
         if ($x -band 0x80) { return $data }
@@ -75,23 +76,28 @@ function Read-Varint([byte[]]$P, [ref]$I) {
     }
 }
 
-# Saturn Track 1 BPS (only SourceRead/TargetRead, what make_ips.py writes): copy the source, write the new bytes in place
+# Disc BPS (only SourceRead/TargetRead, what make_ips.py writes): copy the source, write the new bytes in place
 function Apply-Bps([string]$Src, [string]$PatchFile, [string]$Dst) {
     Add-Type -TypeDefinition @'
 public static class Crc32File {
     public static uint Of(string path) {
+        using (var f = System.IO.File.OpenRead(path)) return Of(f);
+    }
+    public static uint Patch(byte[] p) {
+        using (var f = new System.IO.MemoryStream(p, 0, p.Length - 4)) return Of(f);
+    }
+    static uint Of(System.IO.Stream f) {
         uint[] t = new uint[256];
         for (uint n = 0; n < 256; n++) { uint c = n; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1; t[n] = c; }
         uint crc = 0xFFFFFFFFu; byte[] buf = new byte[1 << 20]; int r;
-        using (var f = System.IO.File.OpenRead(path)) {
-            while ((r = f.Read(buf, 0, buf.Length)) > 0) for (int i = 0; i < r; i++) crc = t[(crc ^ buf[i]) & 0xFF] ^ (crc >> 8);
-        }
+        while ((r = f.Read(buf, 0, buf.Length)) > 0) for (int i = 0; i < r; i++) crc = t[(crc ^ buf[i]) & 0xFF] ^ (crc >> 8);
         return ~crc;
     }
 }
 '@
     [byte[]]$p = [IO.File]::ReadAllBytes($PatchFile)
     if ($p.Length -lt 19 -or [Text.Encoding]::ASCII.GetString($p, 0, 4) -ne 'BPS1') { throw 'Invalid BPS header' }
+    if ([Crc32File]::Patch($p) -ne [BitConverter]::ToUInt32($p, $p.Length - 4)) { throw 'BPS patch CRC32 mismatch' }
     $i = 4
     $nSrc = Read-Varint $p ([ref]$i); $nDst = Read-Varint $p ([ref]$i); $meta = Read-Varint $p ([ref]$i); $i += $meta
     $crcSrc = [BitConverter]::ToUInt32($p, $p.Length - 12); $crcDst = [BitConverter]::ToUInt32($p, $p.Length - 8)
@@ -142,7 +148,19 @@ $resolveOut = {
 }
 
 if ($patchPath.ToLower().EndsWith('.bps')) {
-    $outFull = & $resolveOut $Out 'Puyo Puyo 2 (English) (Track 1).bin'
+    # The source size distinguishes the two discs even if the files were renamed.
+    $isPlayStation = (Get-Item -LiteralPath $romPath).Length -eq 502810560
+    $default = if ($isPlayStation) { 'Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin' } else { 'Puyo Puyo 2 (English) (Track 1).bin' }
+    $outFull = & $resolveOut $Out $default
+    if ($isPlayStation) {
+        $cuePath = [IO.Path]::ChangeExtension($outFull, '.cue')
+        if ([IO.Path]::GetExtension($outFull) -ine '.bin' -or $cuePath -ieq $romPath) { throw 'Choose a .bin output' }
+        Apply-Bps $romPath $patchPath $outFull
+        $cue = "FILE `"$(Split-Path -Leaf $outFull)`" BINARY`r`n  TRACK 01 MODE2/2352`r`n    INDEX 01 00:00:00`r`n"
+        [IO.File]::WriteAllText($cuePath, $cue)
+        Write-Host "Patched PlayStation disc written to $outFull (open $cuePath)"
+        exit 0
+    }
     Apply-Bps $romPath $patchPath $outFull
     # .cue beside the new Track 1; Track 2 (audio) is unchanged and must sit in the same folder
     $t2 = (Split-Path -Leaf $romPath) -replace '\(Track 1\)', '(Track 2)'

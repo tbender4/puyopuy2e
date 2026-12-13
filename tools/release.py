@@ -11,13 +11,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
-import make_ips, make_puyopuy2e_md, make_puyopuy2e_saturn, romset
+import make_ips, make_puyopuy2e_md, make_puyopuy2e_saturn, make_puyopuy2e_ps1, romset
 
 API_BASE = 'https://api.github.com'
 UPLOAD_BASE = 'https://uploads.github.com'
 HTTP_TIMEOUT = 60
-PLATFORMS = {'arcade': 'Arcade', 'md': 'Mega Drive', 'saturn': 'Saturn'}
-PATCH_NAME = re.compile(r'puyopuy2e-(arcade|md|saturn)(?:-v(\d+)\.(\d+))?([-.].+)')
+PLATFORMS = {'arcade': 'Arcade', 'md': 'Mega Drive', 'saturn': 'Saturn', 'ps1': 'PlayStation'}
+PATCH_NAME = re.compile(r'puyopuy2e-(arcade|md|saturn|ps1)(?:-v(\d+)\.(\d+))?([-.].+)')
 SUMS = 'SHA256SUMS.txt'
 
 
@@ -43,9 +43,14 @@ def number_versions(dist, prev=None):
     dist = Path(dist)
     patches = {}
     for f in sorted(dist.iterdir()):
+        if f.is_symlink() or not f.is_file():
+            raise SystemExit(f'Unexpected release entry: {f.name}')
+        if f.name in (SUMS, make_ips.SPLEEN_FILE, 'patch.ps1', 'patch.sh'):
+            continue
         m = PATCH_NAME.fullmatch(f.name)
-        if m:
-            patches.setdefault(m[1], []).append((f, m[4]))
+        if not m or not f.name.endswith(('.ips', '.bps', '-ips.zip')):
+            raise SystemExit(f'Unexpected release file: {f.name}')
+        patches.setdefault(m[1], []).append((f, m[4]))
     versions = {}
     for plat, items in patches.items():
         if plat not in prev_ver:
@@ -131,22 +136,27 @@ def release_notes(repo=None, tag=None, prev_tag='', commits=(), updated=()):
         f'| Arcade (`puyopuy2.zip`) | `{snd_name}` (unchanged) | 524,288 | `{snd_crc:08x}` |',
         f'| Saturn | `{make_puyopuy2e_saturn.ORIG_NAME}` | {make_puyopuy2e_saturn.ORIG_SIZE:,} '
         f'| `{make_puyopuy2e_saturn.ORIG_CRC:08x}` |',
+        f'| PlayStation | `{make_puyopuy2e_ps1.ORIG_NAME}` | {make_puyopuy2e_ps1.ORIG_SIZE:,} '
+        f'| `{make_puyopuy2e_ps1.ORIG_CRC:08x}` |',
         '',
         '### Auto-patcher',
         '',
         '#### Windows (PowerShell)',
         '```powershell',
-        r'powershell -ExecutionPolicy Bypass -File .\patch.ps1 <base_rom> <patch.ips, arcade-ips.zip or saturn .bps>',
+        r'powershell -ExecutionPolicy Bypass -File .\patch.ps1 <base_rom> <patch.ips, arcade-ips.zip or Saturn/PlayStation .bps>',
         '```',
         'Arcade: add `-Mame` for upstream MAME (`epr-*` filenames).',
         '',
         '#### Linux / macOS',
         '```sh',
-        './patch.sh <base_rom> <patch.ips, arcade-ips.zip or saturn .bps>',
+        './patch.sh <base_rom> <patch.ips, arcade-ips.zip or Saturn/PlayStation .bps>',
         '```',
         'Arcade: add `--mame` for upstream MAME (`epr-*` filenames).',
         '',
         'Saturn: pass Track 1 only. Keep the original Track 2 in the same folder; the patcher writes a new `.cue`.',
+        '',
+        'PlayStation: pass the Japanese Rev 1 BIN. The default patch produces an NTSC-U disc. '
+        'A `-jp.bps` patch keeps NTSC-J. Open the new single-track MODE2/2352 cue sheet.',
         '',
         '### Manual patching',
         'Patch for your platform with an IPS/BPS patcher such as [RomPatcher.js](https://www.marcrobledo.com/RomPatcher.js/).',
@@ -190,6 +200,13 @@ def _find_release(repo, tag, token):
 def publish_github_release(repo, tag, files, token, title=None, body='', draft=False, target=None):
     """Create or update a GitHub Release for `tag` and idempotently upload `files`."""
     rel = _find_release(repo, tag, token)
+    if rel:
+        # Reusing a US tag for JP (or vice versa) would leave a stale patch outside SHA256SUMS.
+        names = {Path(f).name for f in files}
+        for asset in rel.get('assets', ()):
+            name = asset['name']
+            if name.startswith('puyopuy2e-ps1-') and name.endswith('.bps') and name not in names:
+                raise SystemExit(f'{tag} already contains {name}. Use a separate release tag.')
     spec = {'tag_name': tag, 'name': title or tag, 'body': body, 'draft': draft}
     if not draft:
         spec['make_latest'] = 'true'

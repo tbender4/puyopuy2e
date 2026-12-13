@@ -1,4 +1,4 @@
-name: Build and Publish IPS Patches
+name: Build and Publish IPS and BPS Patches
 
 # SECURITY: Never add pull_request or pull_request_target triggers while using a
 # self-hosted runner on a public repository. Only trusted pushes to main and manual
@@ -17,6 +17,11 @@ on:
       tag:
         description: 'Release tag (leave empty for rYYYYMMDD-HHMMSS-<sha>)'
         default: ''
+      ps1_region:
+        description: 'PlayStation output region'
+        type: choice
+        options: [us, jp]
+        default: us
       draft:
         description: 'Publish as draft release'
         type: boolean
@@ -36,6 +41,7 @@ jobs:
     runs-on: [self-hosted, linux]
     timeout-minutes: 10
     env:
+      PS1_REGION: ${{ inputs.ps1_region || 'us' }}
       TOPLINE: ${{ github.event.head_commit.message }}
     steps:
       - uses: actions/checkout@v6
@@ -49,10 +55,10 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python3 tools/discord_notify.py start "build started"
 
-      - name: Run IPS unit tests
+      - name: Run IPS and BPS unit tests
         run: python3 tools/test_ips.py
 
-      - name: Build and verify IPS patches
+      - name: Build and verify IPS and BPS patches
         env:
           ROM_DIR: ${{ vars.ROM_DIR }}
         run: |
@@ -62,7 +68,7 @@ jobs:
             exit 1
           fi
           rm -rf dist
-          python3 make_ips.py --roms-dir "$ROM_DIR" --out dist
+          python3 make_ips.py --roms-dir "$ROM_DIR" --region "$PS1_REGION" --out dist
 
       - name: Notify Discord (build status)
         if: always()
@@ -94,6 +100,7 @@ jobs:
           else
             COMMIT_TS="$(TZ=UTC0 git show -s --format=%cd --date=format-local:%Y%m%d-%H%M%S "$GITHUB_SHA")"
             TAG="r${COMMIT_TS}-${SHORT_SHA}"
+            if [ "$PS1_REGION" = jp ]; then TAG="$TAG-jp"; fi
           fi
 
           set --

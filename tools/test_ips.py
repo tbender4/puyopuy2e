@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stdlib-only regression tests for tools/ips.py, tools/bps.py, make_ips.py, and tools/release.py.
---no-saturn skips the Saturn BPS round-trip (the slow part)."""
-import contextlib, io, json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, zipfile
+--no-saturn and --no-ps1 skip the respective disc round-trips."""
+import contextlib, io, json, mmap, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -17,7 +17,11 @@ class BlockPIL:
 
 # installed before importing the tools so a top-level PIL import in them fails too
 sys.meta_path.insert(0, BlockPIL())
-import bps, ips, logo, make_ips, make_puyopuy2e_md, make_puyopuy2e_saturn, release
+import bps, ips, logo, make_ips, make_puyopuy2e_md, make_puyopuy2e_saturn, make_puyopuy2e_ps1, ps1_iso, release
+
+
+POWERSHELL = shutil.which('powershell') or shutil.which('pwsh')
+PS_PATCH = [POWERSHELL, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', Path(__file__).resolve().with_name('patch.ps1')]
 
 
 def test_bps_edge_cases():
@@ -51,15 +55,31 @@ def test_bps_edge_cases():
             assert msg in str(e), e
     print('PASS bps unit edge cases')
 
-    if shutil.which('sh'):     # the player-facing patch.sh: awk parser, dd writes, CRC32 checks, .cue
+    if POWERSHELL:
+        with tempfile.TemporaryDirectory() as td:
+            t = Path(td)
+            (t / 'src.bin').write_bytes(b'abc')
+            (t / 'out.bin').write_bytes(b'keep')
+            (t / 'bad.bps').write_bytes(patch[:-1] + bytes([patch[-1] ^ 1]))
+            result = subprocess.run([*PS_PATCH, 'src.bin', 'bad.bps', 'out.bin'],
+                                    cwd=td, capture_output=True, timeout=30)
+            assert result.returncode and b'patch CRC32 mismatch' in result.stderr, result.stderr
+            assert (t / 'out.bin').read_bytes() == b'keep'
+        print('PASS patch.ps1 rejects corrupt BPS before writing')
+
+    if shutil.which('sh'):
         with tempfile.TemporaryDirectory() as td:
             t = Path(td)
             (t / 'src.bin').write_bytes(src)
             grown = bytes(dst) + b'x' * 10      # Saturn Track 1 grows (PUYOSHOW.FLD moves to its end)
             (t / 'p.bps').write_bytes(bps.encode(src, grown))
-            subprocess.run(['sh', os.path.join(ROOT, 'tools', 'patch.sh'), 'src.bin', 'p.bps', 'out.bin'],
-                           cwd=td, check=True, capture_output=True)
-            assert (t / 'out.bin').read_bytes() == grown
+            helper = Path(__file__).resolve().with_name('patch.sh')
+            # Also exercise a minimal Perl installation missing the required modules.
+            fallback = 'perl() { return 1; }; python3() { "$PY" "$@"; }; . "$0"'
+            for cmd in (['sh'], ['sh', '-c', fallback]):
+                subprocess.run([*cmd, helper, 'src.bin', 'p.bps', 'out.bin'], cwd=td, check=True,
+                               env=dict(os.environ, PY=Path(sys.executable).as_posix()), capture_output=True)
+                assert (t / 'out.bin').read_bytes() == grown
             assert 'FILE "PUYO_PUYO_TSU____ (Track 2).bin"' in (t / 'Puyo Puyo 2 (English).cue').read_text()
         print('PASS patch.sh applies a BPS patch')
 
@@ -137,7 +157,8 @@ def test_git_changelog():
         assert '### Changes\n- Add Mega Drive IPS patches\n- Fix Nomi icon arrow' in notes
         assert '### Base ROMs required\n\n| Platform |' in notes
         assert '### Auto-patcher' in notes and '#### Windows (PowerShell)' in notes and '#### Linux / macOS' in notes
-        assert '| Saturn | `PUYO_PUYO_TSU____ (Track 1).bin`' in notes and 'saturn .bps' in notes
+        assert '| Saturn | `PUYO_PUYO_TSU____ (Track 1).bin`' in notes and 'Saturn/PlayStation .bps' in notes
+        assert '| PlayStation |' in notes and '45cdf1fa' in notes and 'MODE2/2352' in notes
         assert '### Manual patching' in notes and 'RomPatcher.js' in notes and 'Lunar IPS' not in notes
         assert 'https://github.com/me/repo/compare/r20261124-0000001...r20261124-0000002' in notes
         assert '(https://github.com/me/repo/releases/download/r20261124-0000002/LICENSE-spleen.txt)' in notes
@@ -186,6 +207,21 @@ def test_number_versions():
     vers, names, _ = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'puyopuy2e-arcade-ips.zip': arcade(b'A2'),
                                                'puyopuy2e-md-with-red-puyos.ips': b'W'}))
     assert vers['md'] == ('v1.1', True) and 'puyopuy2e-md-v1.1-with-red-puyos.ips' in names, (vers, names)
+    prev = [{}]
+    vers, names, _ = release_of({'puyopuy2e-ps1.bps': b'P'})
+    assert vers == {'ps1': ('v1.0', True)} and 'puyopuy2e-ps1-v1.0.bps' in names
+    vers, _, _ = release_of({'puyopuy2e-ps1.bps': b'P2'})
+    assert vers == {'ps1': ('v1.1', True)}
+    vers, names, _ = release_of({'puyopuy2e-ps1-jp.bps': b'J'})
+    assert vers == {'ps1': ('v1.2', True)} and 'puyopuy2e-ps1-v1.2-jp.bps' in names
+    vers, _, new = release_of({'puyopuy2e-ps1-jp.bps': b'J'})
+    assert vers == {'ps1': ('v1.2', False)} and not new
+    for name in ('src.bin', 'puyopuy2e-ps1.bin', 'game.cue', 'puyopuy2.zip'):
+        try:
+            release_of({'puyopuy2e-ps1.bps': b'P', name: b'unrelated'})
+            raise AssertionError('included ' + name)
+        except SystemExit as e:
+            assert name in str(e)
     # 1.9 increments to 1.10 (minor version number, not decimal)
     prev = [{'puyopuy2e-md-v1.9.ips': b'M9'}]
     vers, names, _ = release_of({'puyopuy2e-md.ips': b'M10'})
@@ -287,6 +323,14 @@ def test_publish_mock():
     ], c_upd
     assert len(p_upd) == 1 and p_upd[0].get('make_latest') == 'true', p_upd
 
+    # A custom tag already hosting a PS1 patch must not keep an unlisted regional variant.
+    pub_rel[0]['assets'].append({'id': 100, 'name': 'puyopuy2e-ps1-v1.0-jp.bps'})
+    try:
+        run_case(pub_rel, tag='r20261124-abc1234')
+        raise AssertionError('accepted a conflicting tag')
+    except SystemExit as e:
+        assert 'separate release tag' in str(e)
+
     # 3. Updating an existing draft (404 on tag lookup -> found in drafts -> PATCH)
     draft_rel = [{'id': 42, 'tag_name': 'r20261124-abc1234', 'draft': True, 'html_url': 'https://example/rel',
                   'assets': []}]
@@ -319,6 +363,33 @@ def test_rom_ips():
                     assert b'\r\n' not in z.read('patch.sh'), 'patch.sh must use LF line endings'
                     assert b'Frederic Cambus' in z.read('README.txt')
             print('PASS Arcade per-chip IPS bundles (3/3 logo modes)')
+        ps_bin = Path(ROOT, 'ps1', make_puyopuy2e_ps1.ORIG_NAME)
+        if ps_bin.exists() and '--no-ps1' not in sys.argv:
+            patch, = make_ips.build_ps1_bps(ps_bin, td)
+            assert Path(patch).name == 'puyopuy2e-ps1.bps'
+            assert bps.header(Path(patch).read_bytes())[:3] == (502810560, 502810560, 0x45cdf1fa)
+            helpers = [PS_PATCH] if POWERSHELL else []
+            if shutil.which('sh'):
+                helpers.append(['sh', Path(__file__).resolve().with_name('patch.sh')])
+            for i, helper in enumerate(helpers):
+                out = Path(td, f'custom name {i}.bin')
+                subprocess.run([*helper, ps_bin.resolve(), patch, out], check=True)
+                assert out.with_suffix('.cue').read_text().splitlines() == [
+                    f'FILE "{out.name}" BINARY', '  TRACK 01 MODE2/2352', '    INDEX 01 00:00:00']
+            jp, = make_ips.build_ps1_bps(ps_bin, td, region='jp')
+            assert Path(jp).name == 'puyopuy2e-ps1-jp.bps'
+            start = ps1_iso.LICENSE_LBA * ps1_iso.SECTOR_RAW
+            end = start + ps1_iso.SECTOR_RAW
+            with ps_bin.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as src:
+                original = src[start:end]
+                us = ps1_iso.encode_form1_sector(original, ps1_iso.US_LICENSE)
+                assert us != original
+                for path, expected in [(patch, us), (jp, original)]:
+                    with tempfile.TemporaryFile() as disc:
+                        bps.apply(src, Path(path).read_bytes(), disc)
+                        disc.seek(start)
+                        assert disc.read(len(expected)) == expected
+            print('PASS PlayStation BPS round-trip (US default and JP license)')
         sat_bin = os.path.join(ROOT, 'saturn', make_puyopuy2e_saturn.ORIG_NAME)
         if os.path.exists(sat_bin) and '--no-saturn' not in sys.argv:   # the slow part; skip it when Saturn is untouched
             arts = make_ips.build_saturn_bps(sat_bin, td, [logo.DEFAULT_MODE])   # one mode: 606 MB each

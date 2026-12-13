@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_ips.py - Generate verified patches for Puyo Puyo 2: IPS (Mega Drive, Sega C2 Arcade), BPS (Saturn).
+"""make_ips.py - Generate verified patches for Puyo Puyo 2: IPS (Mega Drive, Sega C2 Arcade), BPS (Saturn, PlayStation).
 
 Only the Python 3 standard library is used. Base ROMs are required locally to compute diffs."""
 import argparse, hashlib, mmap, os, sys, tempfile, zipfile, zlib
@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'tools'))
 sys.path.insert(0, HERE)
 import bps, build, ips, logo, make_puyopuy2e, make_puyopuy2e_md, make_puyopuy2e_saturn, md_build, romset
-import saturn_build, saturn_iso
+import make_puyopuy2e_ps1, saturn_build, saturn_iso
 
 
 def _script(name):
@@ -122,20 +122,33 @@ def build_saturn_bps(src_bin, out_dir, modes):
         for mode in modes:
             saturn_iso.patch_iso(src_bin, built_bin, saturn_build.build(src_bin, logo_mode=mode),
                                  region=saturn_iso.REGION_FREE)
-            with open(built_bin, 'rb') as bf, mmap.mmap(bf.fileno(), 0, access=mmap.ACCESS_READ) as dst:
-                patch = bps.encode(src, dst)
-            _, _, src_crc, crc = bps.header(patch)
-            if src_crc != make_puyopuy2e_saturn.ORIG_CRC:   # the CRC the release notes and patch.sh require
-                raise SystemExit(f'{src_bin}: not the expected Track 1 (CRC32 {src_crc:08x}, '
-                                 f'need {make_puyopuy2e_saturn.ORIG_CRC:08x})')
-            with open(os.path.join(td, 'check.bin'), 'w+b') as cf:
-                bps.apply(src, patch, cf)   # raises unless the result matches the target CRC32
             fname = f'puyopuy2e-saturn{_mode_suffix(mode)}.bps'
-            fpath = os.path.join(out_dir, fname)
-            Path(fpath).write_bytes(patch)
-            print(f'verified {fname} ({len(patch)} bytes, patched Track 1 CRC32 {crc:08x})')
-            artifacts.append(fpath)
+            artifacts.append(_verified_bps(src, built_bin, out_dir, fname, make_puyopuy2e_saturn.ORIG_CRC))
     return artifacts
+
+
+def build_ps1_bps(src_bin, out_dir, region='us'):
+    # PlayStation has a fixed logo, even when several variants are requested.
+    with tempfile.TemporaryDirectory(prefix='pp2e_bps_') as td:
+        built_bin = os.path.join(td, 'disc.bin')
+        make_puyopuy2e_ps1.build_bin(src_bin, built_bin, region)
+        fname = 'puyopuy2e-ps1-jp.bps' if region == 'jp' else 'puyopuy2e-ps1.bps'
+        with open(src_bin, 'rb') as sf, mmap.mmap(sf.fileno(), 0, access=mmap.ACCESS_READ) as src:
+            return [_verified_bps(src, built_bin, out_dir, fname, make_puyopuy2e_ps1.ORIG_CRC)]
+
+
+def _verified_bps(src, built_bin, out_dir, fname, expected_crc):
+    with open(built_bin, 'rb') as bf, mmap.mmap(bf.fileno(), 0, access=mmap.ACCESS_READ) as dst:
+        patch = bps.encode(src, dst)
+    _, _, src_crc, crc = bps.header(patch)
+    if src_crc != expected_crc:
+        raise SystemExit(f'{fname}: wrong source CRC32 {src_crc:08x}, need {expected_crc:08x}')
+    with tempfile.TemporaryFile() as check:
+        bps.apply(src, patch, check)
+    fpath = os.path.join(out_dir, fname)
+    Path(fpath).write_bytes(patch)
+    print(f'verified {fname} ({len(patch)} bytes, patched BIN CRC32 {crc:08x})')
+    return fpath
 
 
 def write_checksums(out_dir, paths):
@@ -147,22 +160,22 @@ def write_checksums(out_dir, paths):
 
 
 def main():
-    p = argparse.ArgumentParser(description='Generate verified patches for Mega Drive, Arcade and Saturn.')
+    p = argparse.ArgumentParser(description='Generate verified patches for Mega Drive, Arcade, Saturn and PlayStation.')
     p.add_argument('--out', default=os.path.join(HERE, 'dist'), help='output directory (default: dist)')
     p.add_argument('--logo', choices=logo.MODES, action='append',
-                   help=f'logo variant to build (repeatable; default: {logo.DEFAULT_MODE})')
+                   help=f'logo variant for Arcade, Mega Drive and Saturn (repeatable; default: {logo.DEFAULT_MODE})')
     p.add_argument('--roms-dir', default=None,
-                   help='directory holding puyopuy2.zip, Puyo Puyo 2 (Japan) (v1.1).md and saturn/')
+                   help='directory holding puyopuy2.zip, Puyo Puyo 2 (Japan) (v1.1).md, saturn/ and ps1/')
     p.add_argument('--arcade', default=None, help='path to puyopuy2.zip')
     p.add_argument('--no-arcade', action='store_true', help='skip arcade IPS bundles')
     p.add_argument('--md', default=None, help='path to Puyo Puyo 2 (Japan) (v1.1).md')
     p.add_argument('--no-md', action='store_true', help='skip Mega Drive IPS patches')
     p.add_argument('--saturn', default=None, help=f'path to {make_puyopuy2e_saturn.ORIG_NAME}')
     p.add_argument('--no-saturn', action='store_true', help='skip Saturn BPS patches')
+    p.add_argument('--ps1', help=f'path to {make_puyopuy2e_ps1.ORIG_NAME}')
+    p.add_argument('--no-ps1', action='store_true', help='skip PlayStation BPS patch')
+    make_puyopuy2e_ps1.add_region_argument(p)
     args = p.parse_args()
-
-    if args.no_md and args.no_arcade and args.no_saturn:
-        raise SystemExit('nothing to build: --no-md, --no-arcade and --no-saturn all set')
 
     modes = list(dict.fromkeys(args.logo)) if args.logo else [logo.DEFAULT_MODE]
     os.makedirs(args.out, exist_ok=True)
@@ -171,17 +184,21 @@ def main():
 
     # check every input before building anything, so a missing one leaves no half-written dist
     jobs = [
-        (args.no_md, args.md or os.path.join(rom_root, make_puyopuy2e_md.ORIG_NAME), '--no-md', build_md_ips),
-        (args.no_arcade, args.arcade or os.path.join(rom_root, 'puyopuy2.zip'), '--no-arcade', build_arcade_ips),
+        (args.no_md, args.md or os.path.join(rom_root, make_puyopuy2e_md.ORIG_NAME), '--no-md', build_md_ips, modes),
+        (args.no_arcade, args.arcade or os.path.join(rom_root, 'puyopuy2.zip'), '--no-arcade', build_arcade_ips, modes),
         (args.no_saturn, args.saturn or os.path.join(rom_root, 'saturn', make_puyopuy2e_saturn.ORIG_NAME),
-         '--no-saturn', build_saturn_bps),
+         '--no-saturn', build_saturn_bps, modes),
+        (args.no_ps1, args.ps1 or os.path.join(rom_root, 'ps1', make_puyopuy2e_ps1.ORIG_NAME),
+         '--no-ps1', build_ps1_bps, args.region),
     ]
     jobs = [job[1:] for job in jobs if not job[0]]
-    for path, flag, _ in jobs:
+    if not jobs:
+        raise SystemExit("nothing to build: all platforms skipped")
+    for path, flag, _, _ in jobs:
         if not os.path.exists(path):
             raise SystemExit(f'{path} not found (pass {flag} to skip)')
-    for path, _, fn in jobs:
-        artifacts.extend(fn(path, args.out, modes))
+    for path, _, fn, option in jobs:
+        artifacts.extend(fn(path, args.out, option))
 
     # Copy auto-patcher helper scripts alongside the generated patches
     for script in ('patch.ps1', 'patch.sh'):

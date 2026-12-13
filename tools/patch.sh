@@ -1,6 +1,6 @@
 #!/bin/sh
-# Apply Puyo Puyo 2 English patches (Mega Drive .ips, Arcade -ips.zip or Saturn .bps).
-# Pure POSIX sh + coreutils (od/awk/dd/tr; unzip/zip for arcade; perl or python3 for Saturn CRC32 checks).
+# Apply Puyo Puyo 2 English patches (Mega Drive .ips, Arcade -ips.zip or Saturn/PlayStation .bps).
+# Pure POSIX sh + coreutils (od/awk/dd/tr; unzip/zip for arcade; perl or python3 for disc CRC32 checks).
 # Usage:
 #   ./patch.sh "Puyo Puyo 2 (Japan) (v1.1).md" puyopuy2e-md-vX.Y.ips [out.md]
 #   ./patch.sh puyopuy2.zip puyopuy2e-arcade-vX.Y-ips.zip [out.zip] [--mame]
@@ -111,21 +111,19 @@ apply_ips() {
     done
 }
 
-# CRC32 (zlib, as BPS uses) of stdin; prints nothing if neither perl nor python3 is installed
+# CRC32 (zlib, as BPS uses) of stdin using the same interpreter as the disc writes.
 crc32_of() {
-    if perl -MCompress::Zlib -e 1 2>/dev/null; then
+    if [ "$engine" = perl ]; then
         perl -MCompress::Zlib -e 'binmode STDIN; $c = 0; $c = crc32($b, $c) while read(STDIN, $b, 1048576); print "$c\n"'
-    elif command -v python3 >/dev/null 2>&1; then
+    else
         python3 -c 'import sys, zlib
 c = 0
 for b in iter(lambda: sys.stdin.buffer.read(1 << 20), b""): c = zlib.crc32(b, c)
 print(c)'
-    else
-        cat > /dev/null
     fi
 }
 
-# Saturn Track 1 BPS (only SourceRead/TargetRead, what make_ips.py writes): copy the source,
+# Disc BPS (only SourceRead/TargetRead, what make_ips.py writes): copy the source,
 # write the new bytes in place (the target may be longer: Track 1 grows), check the three CRC32s
 # with perl or python3.
 apply_bps() {
@@ -137,6 +135,7 @@ apply_bps() {
         function varint(   d, s, x) {
             d = 0; s = 1
             while (1) {
+                if (p >= n - 12) { print "Truncated BPS" > "/dev/stderr"; exit 1 }
                 x = b[p++]; d += (x % 128) * s
                 if (x >= 128) return d
                 s *= 128; d += s
@@ -170,9 +169,20 @@ apply_bps() {
     crc_src=$(echo "$crcs" | awk '{print $2}')
     crc_dst=$(echo "$crcs" | awk '{print $3}')
     crc_bps=$(echo "$crcs" | awk '{print $4}')
-    if [ -z "$(echo | crc32_of)" ]; then
-        echo "perl and python3 not found: checking the base disc with cksum only" >&2
-        check_base "$src" "744555374 606498480" "$label"
+    if perl -MCompress::Zlib -Mautodie -e 1 2>/dev/null; then
+        engine=perl
+    elif python3 -c 'import zlib' 2>/dev/null; then
+        engine=python3
+    else
+        engine=dd
+    fi
+    if [ "$engine" = dd ]; then
+        echo "No Perl or Python CRC32 support: checking the base disc with cksum only" >&2
+        if [ "$crc_src" = 1171124730 ]; then  # 0x45cdf1fa
+            check_base "$src" "1448832581 502810560" "$label"
+        else
+            check_base "$src" "744555374 606498480" "$label"
+        fi
         crc_dst=""
     elif [ "$(head -c $(($(wc -c < "$bps") - 4)) "$bps" | crc32_of)" != "$crc_bps" ]; then
         echo "$bps is corrupt (patch CRC32 mismatch)" >&2; exit 1
@@ -180,9 +190,37 @@ apply_bps() {
         echo "$label is not the expected base disc (need CRC32 $(printf %08x "$crc_src"))" >&2; exit 1
     fi
     cp -- "$src" "$dst"
-    printf '%s\n' "$ops" | grep '^D' | while read -r op a b c; do
-        dd if="$bps" of="$dst" bs=1 skip="$b" seek="$a" count="$c" conv=notrunc 2>/dev/null
-    done
+    # PS1 has tens of thousands of writes. Avoid starting dd for every one.
+    if [ "$engine" = perl ]; then
+        printf '%s\n' "$ops" | perl -e '
+            use autodie;
+            open my $patch, "<:raw", $ARGV[0];
+            open my $out, "+<:raw", $ARGV[1];
+            while (<STDIN>) {
+                next unless /^D /;
+                my (undef, $pos, $offset, $size) = split;
+                seek $patch, $offset, 0;
+                read($patch, my $bytes, $size) == $size or die "Short patch read";
+                seek $out, $pos, 0;
+                print $out $bytes or die $!;
+            }
+        ' "$bps" "$dst"
+    elif [ "$engine" = python3 ]; then
+        printf '%s\n' "$ops" | python3 -c '
+import sys
+with open(sys.argv[1], "rb") as patch, open(sys.argv[2], "r+b") as out:
+    for line in sys.stdin:
+        if line.startswith("D "):
+            pos, offset, size = map(int, line.split()[1:])
+            patch.seek(offset)
+            out.seek(pos)
+            out.write(patch.read(size))
+' "$bps" "$dst"
+    else
+        printf '%s\n' "$ops" | grep '^D' | while read -r op a b c; do
+            dd if="$bps" of="$dst" bs=1 skip="$b" seek="$a" count="$c" conv=notrunc 2>/dev/null
+        done
+    fi
     if [ -n "$crc_dst" ] && [ "$(crc32_of < "$dst")" != "$crc_dst" ]; then
         rm -f -- "$dst"
         echo "Patched disc does not match the BPS target CRC32" >&2; exit 1
@@ -195,15 +233,33 @@ ROM_DIR=$(dirname -- "$ROM_ABS")
 
 case "$PATCH_ABS" in
     *.[Bb][Pp][Ss])
-        if [ -z "$OUT" ]; then
-            OUT="$ROM_DIR/Puyo Puyo 2 (English) (Track 1).bin"
+        # Identify the disc independently of the BIN and patch filenames.
+        size=$(wc -c < "$ROM_ABS")
+        if [ "$size" -eq 502810560 ]; then
+            OUT=${OUT:-"$ROM_DIR/Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin"}
+        else
+            OUT=${OUT:-"$ROM_DIR/Puyo Puyo 2 (English) (Track 1).bin"}
         fi
         OUT_ABS=$(abs_path "$OUT")
         if [ "$OUT_ABS" = "$ROM_ABS" ]; then
             echo "Refusing to overwrite input ROM: $ROM_ABS" >&2
             exit 1
         fi
-        apply_bps "$ROM_ABS" "$PATCH_ABS" "$OUT_ABS" "$ROM (need PUYO_PUYO_TSU____ (Track 1).bin)"
+        if [ "$size" -eq 502810560 ]; then
+            case "$OUT_ABS" in
+                *.[Bb][Ii][Nn]) CUE="${OUT_ABS%.*}.cue" ;;
+                *) echo "Choose a .bin output" >&2; exit 1 ;;
+            esac
+            if [ "$CUE" = "$ROM_ABS" ]; then
+                echo "Choose a separate .bin output" >&2; exit 1
+            fi
+            apply_bps "$ROM_ABS" "$PATCH_ABS" "$OUT_ABS" "$ROM"
+            printf 'FILE "%s" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n' \
+                "$(basename -- "$OUT_ABS")" > "$CUE"
+            echo "Patched PlayStation disc written to $OUT_ABS (open $CUE)"
+            exit 0
+        fi
+        apply_bps "$ROM_ABS" "$PATCH_ABS" "$OUT_ABS" "$ROM"
         # .cue beside the new Track 1; Track 2 (audio) is unchanged and must sit in the same folder
         OUT_DIR=$(dirname -- "$OUT_ABS")
         T2=$(basename -- "$ROM_ABS" | sed 's/(Track 1)/(Track 2)/')

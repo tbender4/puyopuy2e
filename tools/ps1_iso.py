@@ -7,6 +7,8 @@ import os, shutil, struct
 from saturn_iso import SECTOR_RAW, SECTOR_USER, _edc, _ecc_pq
 
 DATA = 24                       # user data offset in a Form 1 sector (after the 8-byte subheader)
+LICENSE_LBA = 4                 # system area license text: emulators pick the console region from it
+US_LICENSE = b'          Licensed  by          Sony Computer Entertainment Amer  ica '.ljust(SECTOR_USER, b'\0')
 
 
 def encode_form1_sector(raw, user_data):
@@ -58,8 +60,11 @@ def read_file(f, name, entries):
     return b''.join(_user(f, e['lba'] + i) for i in range(e['sectors']))[:e['size']]
 
 
-def patch_iso(src_bin, out_bin, replacements):
-    """copy src_bin to out_bin and write each {name: data} (same size as the file) over its sectors"""
+def patch_iso(src_bin, out_bin, replacements, region='us'):
+    """copy src_bin to out_bin and write each {name: data} (same size as the file) over its sectors;
+    region 'us' replaces the Japanese license text with the American one, 'jp' keeps it"""
+    if region not in ('us', 'jp'):
+        raise ValueError(f'unknown PlayStation region: {region}')
     os.makedirs(os.path.dirname(os.path.abspath(out_bin)), exist_ok=True)
     shutil.copyfile(src_bin, out_bin)           # raises SameFileError rather than overwrite the source
     with open(out_bin, 'r+b') as f:
@@ -73,3 +78,8 @@ def patch_iso(src_bin, out_bin, replacements):
                 raw = f.read(SECTOR_RAW)
                 f.seek((e['lba'] + i) * SECTOR_RAW)
                 f.write(encode_form1_sector(raw, data[i * SECTOR_USER:(i + 1) * SECTOR_USER].ljust(SECTOR_USER, b'\0')))
+        if region == 'us':
+            f.seek(LICENSE_LBA * SECTOR_RAW)
+            raw = f.read(SECTOR_RAW)
+            f.seek(LICENSE_LBA * SECTOR_RAW)
+            f.write(encode_form1_sector(raw, US_LICENSE))
