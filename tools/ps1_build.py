@@ -5,7 +5,8 @@ spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Sple
 the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites, the level select and save data screens, the tower wallpaper (GM/MENU.DAT) and the cutscene subtitles (tools/ps1_subs.py)."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
-import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_screens, ps1_subs, script_en, text
+import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs, script_en, text
+from saturn_build import STORY_VALUES
 from subtitles_ps1 import SUBTITLES
 
 EXE = 'SLPS_005.30'
@@ -63,6 +64,12 @@ ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa))
                    'GM/CHR.DAT': ((3, ps1_screens.nomi_chr),)}
 OPTION_LISTS = (0x78a80, 0x78cf0)
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
+# STORY DEMO (OPTION 2 record y/max/value at 0x80098a10, not saved): OFF / SUBTITLES / SPEAKER / SIGNS ONLY
+# instead of OFF / ON, as on Saturn. The skit callers test it for non-zero, the subtitle hooks for 1 and 2.
+STORY_MAX = 0x80098a12
+STORY_LISTS = (0x80098620, 0x80098630)      # the OFF / ON text lists (8-byte records; ffffffff ends a list)
+STORY_SHOW = 0x80053138                     # lbu v0,3(s0), then one of the two lists for 0 or 1, none else
+STORY_SHOWN = 0x80053170                    # jal: draws the list in a0
 
 # In-place same-length replacements in the EXE (file offsets; the old bytes are checked)
 PS1_STRINGS = (
@@ -148,7 +155,30 @@ def apply_subtitles(exe, fnt, at):
         struct.pack_into('<I', exe, ram - RAM, new)
     fnt = bytearray(fnt)
     ps1_subs.put_font(fnt)
-    return bytes(fnt)
+    return bytes(fnt), code_at + len(code)
+
+
+def apply_story(exe, at):
+    """the four STORY DEMO value lists (16 bytes each) at `at` (exe offset), the value picker replaced by
+    lists + 16 * value"""
+    assert exe[STORY_MAX - RAM] == 1, 'STORY DEMO max'
+    exe[STORY_MAX - RAM] = len(STORY_VALUES) - 1
+    old = [exe[a - RAM:a - RAM + 16] for a in STORY_LISTS]          # value record, end record
+    assert all(o[:4] == bytes([0, k ^ 1, 0x18, 0x0a]) and o[8:12] == b'\xff' * 4 for k, o in enumerate(old))
+    at += -at % 4
+    lists, strings = at, at + 16 * len(STORY_VALUES)
+    for k, v in enumerate(STORY_VALUES):
+        text = RAM + strings + 11 * k
+        exe[text - RAM:text - RAM + 11] = v.ljust(10) + b'\0'      # padded: no value leaves letters behind
+        lst = lists + 16 * k
+        exe[lst:lst + 16] = old[min(k, 1)][:4] + struct.pack('<I', text) + old[0][8:]
+    end = strings + 11 * len(STORY_VALUES)
+    assert end <= TUT_END, 'STORY DEMO values: no room'
+    a = ps1_mips.Asm(STORY_SHOW)
+    a.lbu('v0', 3, 's0'); a.la('a0', RAM + lists); a.sll('v0', 'v0', 4); a.j(STORY_SHOWN); a.addu('a0', 'a0', 'v0')
+    assert struct.unpack_from('<I', exe, STORY_SHOW - RAM)[0] == 0x92020003, 'STORY DEMO picker'
+    for k, w in enumerate(a.words()):
+        struct.pack_into('<I', exe, STORY_SHOW - RAM + 4 * k, w)
 
 
 def build(src_bin):
@@ -182,5 +212,6 @@ def build(src_bin):
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
     sf, at = apply_credits(exe, sfont, at)
-    fnt = apply_subtitles(exe, fnt, at)
+    fnt, at = apply_subtitles(exe, fnt, at)
+    apply_story(exe, at)
     return {EXE: bytes(exe), FONT_FILE: fnt, SFONT: sf, **screens}

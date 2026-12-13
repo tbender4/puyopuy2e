@@ -285,3 +285,15 @@ kanji[ps1_subs.FONT_AT:ps1_subs.SCRATCH_END] = bytes(ps1_subs.SCRATCH_END - ps1_
 ps1_subs.put_font(kanji)
 assert kanji == repl[ps1_build.FONT_FILE], 'KANJI.DAT: the subtitle font'
 print('PASS subtitle font: %d one-line captions match Saturn pixel for pixel' % len(one))
+
+# 9. STORY DEMO: the picker indexes four 16-byte lists, each pointing at its padded value
+from saturn_build import STORY_VALUES
+R, new = ps1_build.RAM, repl[ps1_build.EXE]
+word = lambda a: struct.unpack_from('<I', new, a - R)[0]
+assert new[ps1_build.STORY_MAX - R] == 3
+hi_, lo_ = word(ps1_build.STORY_SHOW + 4) & 0xffff, word(ps1_build.STORY_SHOW + 8) & 0xffff
+lists = (hi_ << 16) + (lo_ ^ 0x8000) - 0x8000
+for k, v in enumerate(STORY_VALUES):
+    s = word(lists + 16 * k + 4) - R
+    assert new[s:s + 11] == v.ljust(10) + b'\0', (k, new[s:s + 11])
+print('PASS STORY DEMO: %s' % ' / '.join(v.decode() for v in STORY_VALUES))
