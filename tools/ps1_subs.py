@@ -33,6 +33,8 @@ def _text(s):
 def block(lines):
     streams = []
     ls = lanes(sorted(lines))
+    for a in (ls[1] if len(ls) > 1 else []):    # lane 1 sits SUBTITLE_STACK px above lane 0: room for one line only
+        assert not any(b[0] < a[1] and a[0] < b[1] and '\n' in b[3] for b in ls[0]), ('over a 2-line cue', a)
     for lane in ls + [[]] * (2 - len(ls)):
         s = bytearray()
         for first, last, (x, y), text, *speaker in lane:
