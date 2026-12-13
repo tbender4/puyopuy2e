@@ -155,3 +155,19 @@ with open(src, 'rb') as f:
 naf = repl['GM/ALLFACE.DAT']
 assert len(oaf) == len(naf) and [k for k in range(38) if oaf[k * 2240:(k + 1) * 2240] != naf[k * 2240:(k + 1) * 2240]] == [3]
 print('PASS archive sprites: only the records with Japanese text replaced')
+
+# 6. SHOW/SHOW.FLD: only Nomi's signs (69, 71) and Cockadoodle's captions (8, 9) change
+with open(src, 'rb') as f:
+    ofld = ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)
+nfld = repl['SHOW/SHOW.FLD']
+assert len(ofld) == len(nfld)
+changed_ents = {i for i in range(158) for o, s in [struct.unpack_from('<2I', ofld, i * 8)]
+                if ofld[o:o + s] != nfld[o:o + s]}
+assert changed_ents == {8, 9, 69, 71}, changed_ents
+for entry, want in ((9, {30, 31}), (69, {15, 16}), (71, {14, 15, 16, 17})):
+    o, s = struct.unpack_from('<2I', ofld, entry * 8)
+    od, nd = ofld[o:o + s], nfld[o:o + s]
+    _, recs = ps1_screens.show_sprites(od)
+    assert recs == ps1_screens.show_sprites(nd)[1]
+    assert {k for k, (_, w, h, off) in recs.items() if od[off:off + w * h // 2] != nd[off:off + w * h // 2]} == want
+print('PASS SHOW/SHOW.FLD: Nomi signs and Cockadoodle captions replaced')

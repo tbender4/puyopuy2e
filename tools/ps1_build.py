@@ -153,6 +153,7 @@ def build(src_bin):
         screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
         screens['GM/ALLFACE.DAT'] = ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
+        screens['SHOW/SHOW.FLD'] = ps1_screens.show_skit_art(ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries))
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
     sf = apply_credits(exe, sfont, at)

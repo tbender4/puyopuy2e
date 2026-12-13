@@ -681,3 +681,48 @@ def nomi_chr(spr):
     spr_put(d, recs[4], [[0] * 48 for _ in range(4)] + yay + [[0] * 48 for _ in range(4)])
     spr_put(d, recs[5], labels.nomi_oh_no_img())
     return bytes(d)
+
+
+# SHOW/SHOW.FLD: LE (offset, size) table (same 158 entries as Saturn PUYOSHOW.FLD); skit sprite sets are
+# uncompressed: u32 1, u32 colour count, BGR555 palette, 20-byte records (idx, pal, w, h, vram, 0, off), 4bpp pixels
+SHOW_CAPTION_X = (8, bytes.fromhex('03a0cf0100010000'), bytes.fromhex('03a0cf01f0000000'))
+
+
+def show_sprites(d):
+    """(palette, {idx: (pal_base, w, h, off)}) of an uncompressed SHOW.FLD skit sprite set"""
+    n_col = struct.unpack_from('<I', d, 4)[0]
+    pal = [(c & 31, c >> 5 & 31, c >> 10 & 31) for c in struct.unpack_from('<%dH' % n_col, d, 8)]
+    recs, p, end = {}, 8 + 2 * n_col, len(d)
+    while p + 20 <= end:
+        idx, pb, w, h, _, _, off = struct.unpack_from('<I4HII', d, p)
+        if off < p + 20 or off + w * h // 2 > len(d):
+            break
+        recs[idx], end, p = (pb, w, h, off), min(end, off), p + 20
+    return pal, recs
+
+
+def show_skit_art(fld):
+    """SHOW/SHOW.FLD with Nomi's signs (69, 71) and Cockadoodle's captions (8, 9) in English, as on Saturn"""
+    out = bytearray(fld)
+    for entry, signs in saturn_cutscenes.SIGNS.items():
+        off, sz = struct.unpack_from('<2I', out, entry * 8)
+        d = bytearray(out[off:off + sz])
+        pal, recs = show_sprites(d)
+        for k, lines in signs.items():
+            pb, w, h, o = recs[k]
+            spr_put(d, (w, h, o), saturn_cutscenes._sign(spr_get(d, (w, h, o)), lines, pal[pb:pb + 16]))
+        out[off:off + sz] = d
+    for entry, caps in saturn_cutscenes.CAPTIONS.items():
+        off, sz = struct.unpack_from('<2I', out, entry * 8)
+        d = bytearray(out[off:off + sz])
+        _, recs = show_sprites(d)
+        for k, text in caps.items():
+            _, w, h, o = recs[k]
+            spr_put(d, (w, h, o), saturn_cutscenes._caption(w, h, text, 7, 8, saturn_cutscenes.CAPTION_CENTRE[k]))
+        out[off:off + sz] = d
+    for entry, old, new in (saturn_cutscenes.CAPTION_HOLD, SHOW_CAPTION_X):
+        off, sz = struct.unpack_from('<2I', out, entry * 8)
+        s = bytes(out[off:off + sz])
+        assert s.count(old) == 1, (entry, old.hex())
+        out[off:off + sz] = s.replace(old, new)
+    return bytes(out)
