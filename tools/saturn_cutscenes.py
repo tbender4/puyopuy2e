@@ -1,7 +1,8 @@
 """Saturn Milestone D: Game Arts cutscene art (EFFECT.DAT, PUYOSHOW.FLD) in English."""
-import functools, os, struct
+import functools, os, struct, sys
 import game_arts as ga
 import font, gfx, labels, md_credits, saturn_credits
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
 from subtitles_en import SUBTITLES
 
 EFFECT_CAPTION = 3      # EFFECT.DAT part: the 64x15 30分経過 caption map (palette bank 1, colour 15)
@@ -228,17 +229,12 @@ def _map_pixels(tiles, w, h, cells):
     return img
 
 
-def apply_aids(ents):
-    """勇気と愛気 and the three エイズ… bullets -> the arcade's COURAGE AND LOVE and English bullets
-    (no official English exists for エイズとつきあおう; 'Support people with AIDS')"""
-    head, blocks, order = ga.container_parse(ents[AIDS])
-    scene = ga.scene_parse(blocks[0])
-    tiles = ga.lzss_decompress(scene['parts'][1])[0]
-    w, h, cells, _ = ga.map_decode(scene['parts'][2], 0)
-    img = _map_pixels(tiles, w, h, cells)
+def aids_card_img(img):
+    """redraw rows 146.. of the 320x224 Act Against AIDS card with COURAGE AND LOVE and the three English bullets"""
+    img = [row[:] for row in img]
     paper, ink = 15, 10                         # the card's white and black
-    for y in range(146, h * 8):                 # the Japanese text: rows 147-201
-        img[y] = [paper] * (w * 8)
+    for y in range(146, len(img)):              # the Japanese text: rows 147-201
+        img[y] = [paper] * len(img[0])
     # as the Japanese: the slogan (rows 147-165) centred on x 157, the three lines a size smaller
     # (Spleen 6x12 a row taller, capitals 9 rows) centred on 172/184/195, ending at x 230 as the
     # Japanese does, 10 px before the bar under the logo
@@ -259,6 +255,17 @@ def apply_aids(ents):
             for y, v in enumerate(col):
                 if v:
                     img[centre - 6 + y][left + 9 + x] = ink    # capitals on glyph rows 1-9
+    return img
+
+
+def apply_aids(ents):
+    """勇気と愛気 and the three エイズ… bullets -> the arcade's COURAGE AND LOVE and English bullets
+    (no official English exists for エイズとつきあおう; 'Support people with AIDS')"""
+    head, blocks, order = ga.container_parse(ents[AIDS])
+    scene = ga.scene_parse(blocks[0])
+    tiles = ga.lzss_decompress(scene['parts'][1])[0]
+    w, h, cells, _ = ga.map_decode(scene['parts'][2], 0)
+    img = aids_card_img(_map_pixels(tiles, w, h, cells))
     _redraw_map(scene, 2, img, max(cells) & 0x007F0000, grow=256)   # the card is alone on screen
     blocks[0] = ga.scene_pack(scene)
     ents[AIDS] = ga.container_pack(head, blocks, order)

@@ -4,9 +4,8 @@ So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and th
 spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
 the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites and the level select and save data screens (GM/MENU.DAT)."""
 import os, struct, sys
-import font, menu_credits, ps1_iso, ps1_lz, ps1_screens, text
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
-import script_en
+import font, menu_credits, ps1_iso, ps1_lz, ps1_screens, script_en, text
 
 EXE = 'SLPS_005.30'
 FONT_FILE = 'KANJI.DAT'         # the text font, resident at RAM 0x800e1308: glyph of code c at c * 32
@@ -38,7 +37,8 @@ TUT_AT, TUT_END = 0xbb3c, 0xcc64
 SFONT = 'OPT/SFONT.DAT'
 SCREENS = (('OPT/ERR', ps1_screens.ERR, None),     # memory card messages: white text
            ('OPT/EDIT', ps1_screens.EDIT, 1),   # rule editor: outlined text
-           ('OPT/AAA', ps1_screens.AAA, None))  # Act Against AIDS message page
+           ('OPT/AAA', ps1_screens.AAA, None),  # Act Against AIDS message page
+           ('OP/LOGO1', ps1_screens.aids_card, None))  # Act Against AIDS attract card
 # {archive: (PAT entry, lines or a function of the original PAT and TBL giving them, outlines)}; the TBL is the
 # entry after its PAT
 ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
@@ -140,8 +140,8 @@ def build(src_bin):
         sfont = ps1_iso.read_file(f, SFONT, entries)
         screens = {}
         for name, lines, outline in SCREENS:
-            pat, tbl = ps1_screens.apply(ps1_iso.read_file(f, name + '.PAT', entries),
-                                         ps1_iso.read_file(f, name + '.TBL', entries), lines, outline)
+            pat, tbl = ps1_iso.read_file(f, name + '.PAT', entries), ps1_iso.read_file(f, name + '.TBL', entries)
+            pat, tbl = ps1_screens.apply(pat, tbl, lines(pat, tbl) if callable(lines) else lines, outline)
             screens.update({name + '.PAT': pat, name + '.TBL': tbl})
         for name in {**ARCHIVE_SCREENS, **ARCHIVE_SPRITES}:
             arc = ps1_iso.read_file(f, name, entries)

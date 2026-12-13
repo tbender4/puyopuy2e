@@ -84,8 +84,11 @@ print('PASS text: 12 English tutorial pages in 2 scripts')
 # every cell no line clears still shows its original 16x16 pixels (the art repack)
 win = lambda p, c, x, y: p[4 + ((c >> 8) + 240 * (c & 1) + y) * 120 + ((c & 0xfe) + x) // 2] >> 4 * (x & 1) & 15
 with open(src, 'rb') as f:
-    checks = [(name, ps1_iso.read_file(f, name + '.PAT', entries), ps1_iso.read_file(f, name + '.TBL', entries),
-               repl[name + '.PAT'], repl[name + '.TBL'], screens, outline) for name, screens, outline in ps1_build.SCREENS]
+    checks = []
+    for name, screens, outline in ps1_build.SCREENS:
+        opat, otbl = ps1_iso.read_file(f, name + '.PAT', entries), ps1_iso.read_file(f, name + '.TBL', entries)
+        checks.append((name, opat, otbl, repl[name + '.PAT'], repl[name + '.TBL'],
+                       screens(opat, otbl) if callable(screens) else screens, outline))
     for name, specs in ps1_build.ARCHIVE_SCREENS.items():
         old = ps1_iso.read_file(f, name, entries)
         for k, lines, outline in specs:

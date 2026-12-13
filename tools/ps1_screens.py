@@ -8,7 +8,7 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import struct
 from collections import Counter, defaultdict
-import font, labels, levels, md_screens, saturn_ui, titles
+import font, labels, levels, md_screens, saturn_cutscenes, saturn_ui, titles
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -422,6 +422,12 @@ def tutorial_allclear(pat, tbl):
     for y, row in enumerate(labels.allclear_img()[8:]):
         new[44 + y][8:104] = row
     return [[], changed_cells(old, new), []]
+
+
+def aids_card(pat, tbl):
+    """OP/LOGO1.PAT/TBL: the attract Act Against AIDS card, identical to Saturn's PUYOSHOW 157"""
+    old = map_img(pat, tbl, 0)
+    return [changed_cells(old, saturn_cutscenes.aids_card_img(old))]
 
 
 # GM/GAME.DAT: the match texts are the arcade's art (pixel for pixel, the same sprite layouts): its English
