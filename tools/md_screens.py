@@ -278,9 +278,12 @@ def apply_mode_select(streams):
 def apply_pause(streams):
     # きゅうけい (0x0900be): 2 x 4x3 sprites = 64x24, solid 6 with top gloss 7, bottom shadow 4,
     # outline 1 (renders pink on P1 palette 0 and blue on P2 palette 1).
+    labels.put_tiles(streams.get(0x0900be), pause_img(), labels.sprite_order(0, 4, 3, 2))
+
+
+def pause_img():
     m = labels.scaled_mask("PAUSE", 9, 16, 2)
-    img = labels.gloss_lines(64, 24, [((24 - len(m)) // 2, m)], 6, 7, 4)
-    labels.put_tiles(streams.get(0x0900be), img, labels.sprite_order(0, 4, 3, 2))
+    return labels.gloss_lines(64, 24, [((24 - len(m)) // 2, m)], 6, 7, 4)
 
 
 def apply_p2_join(streams):

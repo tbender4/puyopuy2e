@@ -185,9 +185,7 @@ OFFSET = "OFFSET"
 
 
 def apply_offset(streams):
-    # 相殺 in a four-player match: a 4x2 sprite, tiles 0x70-0x77 of stream 0x83f2b (column
-    # by column), a white (f) box on rows 2-15 with the kanji in black (1); the box kept,
-    # its inside redrawn with the word
+    # 相殺 in a four-player match: a 4x2 sprite, tiles 0x70-0x77 of stream 0x83f2b (column by column)
     tiles = streams.get(0x83f2b)
     order = sprite_order(0x70, 4, 2, 1)
     img = [[0] * 32 for _ in range(16)]
@@ -195,6 +193,12 @@ def apply_offset(streams):
         for tx, t in enumerate(row):
             for y, line in enumerate(gfx.tile_get(tiles, t)):
                 img[ty * 8 + y][tx * 8:tx * 8 + 8] = line
+    put_tiles(tiles, offset_img(img), order)
+
+
+def offset_img(img):
+    """the 32x16 相殺 sign (a white (f) box on rows 2-15, the kanji in black (1)) with OFFSET: the box kept, its
+    inside redrawn (changes img)"""
     for y in range(3, 15):
         img[y] = [0xf] * 32
     x = (32 - (5 * len(OFFSET) - 1)) // 2
@@ -204,7 +208,7 @@ def apply_offset(streams):
                 if c == '#':
                     img[5 + y][x + dx] = 0x1
         x += 5
-    put_tiles(tiles, img, order)
+    return img
 
 
 def _draw_tiny(img, text, y0, colour, outline=None):
@@ -295,18 +299,11 @@ def apply_here(streams):
 
     # 3. Center-panel Nomi animations & Tower box (0x0a5a1e, 0x0a5ce6, 0x0a602d)
     t_idle, t_win, m_box = streams.get(0xa5a1e), streams.get(0xa5ce6), streams.get(0xa602d)
-    strip40 = [[0] * 40 for _ in range(8)]
-    _draw_tiny(strip40, "I'M HERE", 2, 0xa)
     for ts in (t_idle, t_win):
-        put_tiles(ts, strip40, [[0, 1, 2, 3, 4]])
-    strip32 = [[0] * 32 for _ in range(8)]
-    _draw_tiny(strip32, "I'M HERE", 2, 0xa)
-    put_tiles(t_idle, strip32, [[0x22, 0x23, 0x24, 0x25]])
-    # よろこんでる (two colour variants) and う゛っーー! (Nomi knocked out), 6 tiles each
-    for text, colour, first in (("HOORAY!", 6, 0x0a), ("HOORAY!", 0xa, 0x10), ("OUCH!", 9, 0x16)):
-        strip48 = [[0] * 48 for _ in range(8)]
-        _draw_tiny(strip48, text, 2, colour)
-        put_tiles(t_idle, strip48, [list(range(first, first + 6))])
+        put_tiles(ts, tiny_strip("I'M HERE", 40, 0xa), [[0, 1, 2, 3, 4]])
+    put_tiles(t_idle, tiny_strip("I'M HERE", 32, 0xa), [[0x22, 0x23, 0x24, 0x25]])
+    for (text, colour), first in zip(NOMI_STRIPS, (0x0a, 0x10, 0x16)):
+        put_tiles(t_idle, tiny_strip(text, 48, colour), [list(range(first, first + 6))])
     r3 = 3 * 32 + 13
     assert m_box[r3:r3 + 5] == bytearray([0x22, 0x22, 0x23, 0x24, 0x25])
     m_box[r3:r3 + 5] = bytes([0x1f, 0x22, 0x23, 0x24, 0x25])
@@ -319,8 +316,19 @@ def apply_here(streams):
         t_win.extend(bytes(gfx.TILE))
         for i in fill:
             m_box[i] = blank
-    put_tiles(t_win, render("YAY!", 48, 16, 8, 7), sprite_order(10, 6, 2, 1))
-    put_tiles(t_win, render("YAY!", 48, 16, 6, 5), sprite_order(22, 6, 2, 1))
+    for (fill, outline), first in zip(NOMI_YAY, (10, 22)):
+        put_tiles(t_win, render("YAY!", 48, 16, fill, outline), sprite_order(first, 6, 2, 1))
+
+
+# Nomi's center panel: よろこんでる (two colour variants) and う゛っーー! (knocked out), 48x8 strips; やった, 48x16
+NOMI_STRIPS = (("HOORAY!", 6), ("HOORAY!", 0xa), ("OUCH!", 9))
+NOMI_YAY = ((8, 7), (6, 5))
+
+
+def tiny_strip(text, width, colour):
+    img = [[0] * width for _ in range(8)]
+    _draw_tiny(img, text, 2, colour)
+    return img
 
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'gfx')
@@ -399,6 +407,14 @@ def apply_allclear_play(streams, widths=(3, 3, 4)):
     # 全消し! over the field after an all clear: stream 0x801aa, 30 tiles, an 80 x 24 picture
     # in sprites side by side, widths x 3 tiles each, column-major (Saturn splits it 4, 4, 2);
     # dark orange (8), the foot of each stroke lighter (9), outlined in yellow (c), as the original
+    img = allclear_play_img()
+    tiles, first, x0 = streams.get(0x801aa), 0, 0
+    for sw in widths:
+        put_tiles(tiles, [row[x0:x0 + 8 * sw] for row in img], sprite_order(first, sw, 3, 1))
+        first, x0 = first + 3 * sw, x0 + 8 * sw
+
+
+def allclear_play_img():
     masks = [letter_mask(ch) for ch in ALL_CLEAR_PLAY]
     rows = [sum(([0, 0] + m[y * 13 // 22] for m in masks), [])[2:] for y in range(22)]
     w = len(rows[0])
@@ -409,11 +425,7 @@ def apply_allclear_play(streams, widths=(3, 3, 4)):
         for x, v in enumerate(row):
             if v:
                 img[1 + y][(80 - w) // 2 + x] = 8 if y + 1 < 22 and rows[y + 1][x] else 9
-    img = ring(img, 0xc, {8, 9})
-    tiles, first, x0 = streams.get(0x801aa), 0, 0
-    for sw in widths:
-        put_tiles(tiles, [row[x0:x0 + 8 * sw] for row in img], sprite_order(first, sw, 3, 1))
-        first, x0 = first + 3 * sw, x0 + 8 * sw
+    return ring(img, 0xc, {8, 9})
 
 
 def apply_crossed(streams, plain):
@@ -530,14 +542,7 @@ def apply_knockout(streams):
     # 0x1e57c) covering 96 x 56 pixels as KO_SPRITES (first tile, columns, rows, x, y), in
     # light blue (1) edged 5, outlined 6. Now OH / NO!
     tiles = streams.get(0x869e7)
-    img = [[0] * 96 for _ in range(56)]
-    for y0, m in zip((2, 30), oh_no_masks(18, 24, 3, 4, 2)):
-        x0 = (96 - len(m[0])) // 2
-        for y, row in enumerate(m):
-            for x, v in enumerate(row):
-                if v:
-                    img[y0 + y][x0 + x] = 1
-    img = ring(ring(img, 5, {1}), 6, {1, 5})
+    img = knockout_img()
     for first, cols, rows, x, y in KO_SPRITES:
         for c in range(cols):
             for r in range(rows):
@@ -557,6 +562,18 @@ def apply_knockout(streams):
                 if v:
                     img[4 + 22 * k + y][(24 - len(row)) // 2 + x] = 6
     put_tiles(tiles, img, [[3 * r + c for c in range(3)] for r in range(6)])
+
+
+def knockout_img():
+    """OH / NO! for ばたんきゅ～, 96x56"""
+    img = [[0] * 96 for _ in range(56)]
+    for y0, m in zip((2, 30), oh_no_masks(18, 24, 3, 4, 2)):
+        x0 = (96 - len(m[0])) // 2
+        for y, row in enumerate(m):
+            for x, v in enumerate(row):
+                if v:
+                    img[y0 + y][x0 + x] = 1
+    return ring(ring(img, 5, {1}), 6, {1, 5})
 
 
 ASK = ("JOIN IN?", "YES", "NO")
@@ -728,8 +745,8 @@ YAY_LIST = 0x1e542
 
 
 def apply_yay(prog, streams, list_at=YAY_LIST, link=0x08):
-    import png, struct
-    img = png.read(os.path.join(ASSETS, 'yay.png'))
+    import struct
+    img = yay_img()
     tiles = streams.get(0x86f09)
     sprites = []
     for k in range(3):
@@ -747,3 +764,9 @@ def apply_yay(prog, streams, list_at=YAY_LIST, link=0x08):
     prog[list_at:list_at + len(data)] = data
     for t in range(60, 69):
         gfx.tile_put(tiles, t, [[0] * 8 for _ in range(8)])
+
+
+def yay_img():
+    """やった as YAY!, 96x40 (the sprites from the centre 48 left and 32 up)"""
+    import png
+    return png.read(os.path.join(ASSETS, 'yay.png'))

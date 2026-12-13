@@ -45,11 +45,13 @@ ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
                                    (10, ps1_screens.mode_select, None),
                                    (24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE)),
                    'GM/OVER.DAT': ((0, ps1_screens.continue_prompt, None), (5, ps1_screens.record_modes, None)),
-                   'OP/DEMO.DAT': ((20, ps1_screens.tutorial_titles, None),)}
+                   'OP/DEMO.DAT': ((20, ps1_screens.tutorial_titles, None),),
+                   'GM/GAME.DAT': ((0, ps1_screens.PAUSE, None),)}
 ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa)),     # Nomi portraits: tower,
                                    (8, lambda d: ps1_screens.here(d, 9, 7, 0xc)),     # Tsuu select palette
                                    (9, ps1_screens.start), (22, ps1_screens.rule_select),
-                                   (26, ps1_screens.level_cards))}    # {archive: (SPR entry, function of it)}
+                                   (26, ps1_screens.level_cards)),    # {archive: (SPR entry, function of it)}
+                   'GM/GAME.DAT': tuple((k, lambda d, k=k: ps1_screens.game_texts(d, k)) for k in (2, 5, 6, 14))}
 OPTION_LISTS = (0x78a80, 0x78cf0)
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
 

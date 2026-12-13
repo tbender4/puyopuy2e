@@ -8,7 +8,7 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import struct
 from collections import Counter, defaultdict
-import font, labels, md_screens, saturn_ui, titles
+import font, labels, levels, md_screens, saturn_ui, titles
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -400,6 +400,64 @@ def tutorial_titles(pat, tbl):
     return [[]] + [changed_cells(map_img(pat, tbl, k), titles.title_img(t)) for k, t in enumerate(titles.TITLES, 1)]
 
 
+# GM/GAME.DAT: the match texts are the arcade's art (pixel for pixel, the same sprite layouts): its English
+RULE_LABELS = ((range(3, 6), 'NORMAL RULES'), (range(6, 8), 'POINT PUYO'), (range(8, 11), 'HARD PUYO 1'),
+               (range(11, 14), 'HARD PUYO 2'))                # 2: in the match's black boxes (PS1 only)
+
+
+def rule_label(old, word):
+    """a rule label box (black 1, rounded) with word in the Japanese text's colour, condensed letters (5 px)"""
+    colour = max(set(v for row in old for v in row) - {0, 1})
+    img = [[1 if v == colour else v for v in row] for row in old]
+    m = labels.scaled_mask(word, 5, 13, 1)
+    assert len(m[0]) + 4 <= len(img[0]), word
+    for y, row in enumerate(m):
+        for x, v in enumerate(row):
+            if v:
+                img[2 + y][2 + x] = colour
+    return img
+
+
+def heat_label(lines):
+    """the level's heat (levels.LABELS: 激甘 .. 激辛), 32x16, the arcade's 4x7 letters centred, one or two lines"""
+    img = [[0] * 32 for _ in range(16)]
+    for row, word in enumerate(lines):
+        piece = levels.piece_pixels(word, 32)
+        x0, y0 = (32 - levels.PITCH * len(word) + 1) // 2, 8 - 4 * len(lines) + 8 * row
+        for y, r in enumerate(piece):
+            img[y0 + y][x0:] = r[:32 - x0]
+    return img
+
+
+def game_texts(spr, k):
+    """GM/GAME.DAT sprite entry k (2, 5, 6 or 14) in English"""
+    d = bytearray(spr)
+    if k == 2:
+        sprite_put(d, range(3), labels.allclear_play_img())             # 全消し!
+        for idx, word in RULE_LABELS:
+            sprite_put(d, idx, rule_label(sprite_get(d, idx), word))
+        sprite_put(d, [14], labels.offset_img(sprite_get(d, [14])))      # 相殺
+    elif k == 5:
+        sprite_put(d, range(7), labels.yay_img())                       # やった (the winner's side)
+        sprite_put(d, range(7, 14), labels.knockout_img())              # ばたんきゅ～
+    elif k == 6:                    # the heat labels: two 16x16 kanji 4 px apart become one 32x16 label
+        for i, lines in zip(range(10, 20, 2), levels.LABELS):
+            spr_move(d, i, -16, -8)
+            spr_move(d, i + 1, 0, -8)
+            sprite_put(d, [i, i + 1], heat_label(lines))
+    else:                           # Nomi's center panel, as the arcade's
+        sprite_put(d, [9, 10], labels.tiny_strip("I'M HERE", 40, 0xa))
+        for i, (text, colour) in zip((18, 20, 22), labels.NOMI_STRIPS):
+            sprite_put(d, [i, i + 1], labels.tiny_strip(text, 48, colour))
+        for i, (fill, outline) in zip((24, 26), labels.NOMI_YAY):
+            sprite_put(d, [i, i + 1], labels.render("YAY!", 48, 16, fill, outline))
+    return bytes(d)
+
+
+PAUSE = lambda pat, tbl: [changed_cells(m, md_screens.pause_img() + m[24:])
+                          for m in (map_img(pat, tbl, k) for k in range(2))]   # GM/GAME.DAT 0: きゅうけい, MD's
+
+
 def start(spr):
     """GM/MENU.DAT entry 9 (SPR): the Tsuu Character Select すたぁと！, Saturn's START! (the same 96x40 art)"""
     d = bytearray(spr)
@@ -428,15 +486,59 @@ def mode_select(pat, tbl):
     return [changed_cells(o, n) for o, n in zip(old, new)]
 
 
-# Sprites (.SPR): u32 group count (1 in OPT/); 16-byte records u8 w, h, u, v, u32 flags, u32 0, u32 offset of
-# the w*h 4 bpp pixels; a zero record (offset ffffffff) ends the group.
-def spr_records(d):
-    """[(w, h, offset)] of a sprite file"""
-    out, p = [], 4
-    while d[p]:
-        out.append((d[p], d[p + 1], struct.unpack_from('<I', d, p + 12)[0]))
+# Sprites (.SPR): u32 group count (1 in OPT/), each group a sprite made of 16-byte records u8 w, h, u, v, u32
+# flags, s16 x, y (from the sprite's centre), u32 offset of the w*h 4 bpp pixels, ended by a zero record (its last
+# word ffffffff).
+def _spr_heads(d):
+    p = 4
+    for _ in range(struct.unpack_from('<I', d)[0]):
+        while d[p]:
+            yield p
+            p += 16
         p += 16
-    return out
+
+
+def spr_records(d):
+    """[(w, h, offset)] of a sprite file, all groups in order"""
+    return [(d[p], d[p + 1], struct.unpack_from('<I', d, p + 12)[0]) for p in _spr_heads(d)]
+
+
+def spr_xy(d):
+    """[(x, y)] of the records (from their sprite's centre); spr_move sets one"""
+    return [struct.unpack_from('<hh', d, p + 8) for p in _spr_heads(d)]
+
+
+def spr_move(d, i, x, y):
+    struct.pack_into('<hh', d, list(_spr_heads(d))[i] + 8, x, y)
+
+
+def _layout(d, idx):
+    recs, xy = spr_records(d), spr_xy(d)
+    x0, y0 = min(xy[i][0] for i in idx), min(xy[i][1] for i in idx)
+    return [(recs[i], xy[i][0] - x0, xy[i][1] - y0) for i in idx]
+
+
+def sprite_get(d, idx):
+    """the records idx put together at their places, as one image (from their top left)"""
+    parts = _layout(d, idx)
+    img = [[0] * max(x + r[0] for r, x, _ in parts) for _ in range(max(y + r[1] for r, _, y in parts))]
+    for r, x, y in parts:
+        for k, row in enumerate(spr_get(d, r)):
+            img[y + k][x:x + r[0]] = row
+    return img
+
+
+def sprite_put(d, idx, img):
+    """img cut into the records idx at their places (img's top left on theirs); every pixel of it must land in one"""
+    parts = _layout(d, idx)
+    w, h = max(x + r[0] for r, x, _ in parts), max(y + r[1] for r, _, y in parts)
+    assert len(img) <= h and len(img[0]) <= w, 'image larger than the sprite'
+    full = [row + [0] * (w - len(row)) for row in img] + [[0] * w for _ in range(h - len(img))]
+    covered = set()
+    for r, x, y in parts:
+        spr_put(d, r, [row[x:x + r[0]] for row in full[y:y + r[1]]])
+        covered |= {(x + i, y + j) for i in range(r[0]) for j in range(r[1])}
+    assert all((x, y) in covered for y, row in enumerate(full) for x, v in enumerate(row) if v), 'ink outside'
 
 
 def spr_get(d, rec):
