@@ -54,7 +54,9 @@ ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa))
                                    (8, lambda d: ps1_screens.here(d, 9, 7, 0xc)),     # Tsuu select palette
                                    (9, ps1_screens.start), (22, ps1_screens.rule_select),
                                    (26, ps1_screens.level_cards)),    # {archive: (SPR entry, function of it)}
-                   'GM/GAME.DAT': tuple((k, lambda d, k=k: ps1_screens.game_texts(d, k)) for k in (2, 5, 6, 14))}
+                   'GM/GAME.DAT': tuple((k, lambda d, k=k: ps1_screens.game_texts(d, k)) for k in (2, 5, 6, 14)),
+                   'GM/FACE.DAT': ((3, ps1_screens.nomi_face),),
+                   'GM/CHR.DAT': ((3, ps1_screens.nomi_chr),)}
 OPTION_LISTS = (0x78a80, 0x78cf0)
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 5      # 5: the red of the circle button glyph
 
@@ -150,6 +152,7 @@ def build(src_bin):
             screens[name] = ps1_lz.repack(arc, new)
         screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
+        screens['GM/ALLFACE.DAT'] = ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
     sf = apply_credits(exe, sfont, at)

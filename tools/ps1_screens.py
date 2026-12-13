@@ -622,3 +622,56 @@ def rule_select(spr):
     for rec, (_, text) in zip(recs[2:8], md_screens.SPECIAL_RULES):
         spr_put(d, rec, md_screens.render_rule_line_md(text, 18))
     return bytes(d)
+
+
+def face_records(d):
+    """GM/FACE.DAT entry: u32 frame count, then 12-byte rects (x, y, w, h, off), 0xffffffff at +8 ends each frame"""
+    out, p = [], 4
+    for _ in range(struct.unpack_from('<I', d)[0]):
+        while struct.unpack_from('<I', d, p + 8)[0] != 0xffffffff:
+            _, _, w, h, off = struct.unpack_from('<4HI', d, p)
+            out.append((w, h, off))
+            p += 12
+        p += 12
+    return out
+
+
+def _nomi_panel(d, rec):
+    """replace ここにいる (colour 0xa) with I'M HERE in Nomi's 80x56 portrait record"""
+    img = spr_get(d, rec)
+    for y in range(24, 32):
+        img[y] = [0 if v == 0xa else v for v in img[y]]
+    for y, row in enumerate(labels.tiny_strip("I'M HERE", 40, 0xa)):
+        for x, v in enumerate(row):
+            if v:
+                img[24 + y][24 + x] = v
+    spr_put(d, rec, img)
+
+
+def nomi_face(face):
+    """GM/FACE.DAT entry 3: frame 3 is Nomi's 80x56 portrait (ここにいる -> I'M HERE)"""
+    d = bytearray(face)
+    _nomi_panel(d, face_records(d)[3])
+    return bytes(d)
+
+
+def nomi_allface(allface):
+    """GM/ALLFACE.DAT: 38 raw 80x56 4bpp rival portraits; slot 3 is Nomi (same pixels as FACE.DAT 3 frame 3)"""
+    d = bytearray(allface)
+    _nomi_panel(d, (80, 56, 3 * 80 * 56 // 2))
+    return bytes(d)
+
+
+def nomi_chr(spr):
+    """GM/CHR.DAT entry 3: Nomi's blown-up battle sprites (4: やった -> YAY!, 5: ばたんきゅ~ -> OH NO!)"""
+    d = bytearray(spr)
+    recs = spr_records(d)
+    yay = labels.render('YAY!', 48, 24, 0xa, 1, shine=0xd)
+    for x in range(48):
+        for y in range(23, -1, -1):
+            if yay[y][x] == 0xa:
+                yay[y][x] = 8
+                break
+    spr_put(d, recs[4], [[0] * 48 for _ in range(4)] + yay + [[0] * 48 for _ in range(4)])
+    spr_put(d, recs[5], labels.nomi_oh_no_img())
+    return bytes(d)

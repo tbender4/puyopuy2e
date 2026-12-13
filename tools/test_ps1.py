@@ -135,14 +135,20 @@ print('PASS OPT sprites: the nuisance values and OPTION items are English, the h
 # 5. archive sprites: only the records the English replaces change
 # MENU: Nomi, START!, rule select, level cards; GAME: the match texts
 expected = {'GM/MENU.DAT': {4: {3}, 8: {9}, 9: {0}, 22: {0, 1, 2, 3, 4, 5, 6, 7}, 26: {0, 1, 2, 3, 4, 5}},
-            'GM/GAME.DAT': {2: set(range(15)), 5: set(range(14)), 6: set(range(10, 20)), 14: {9, 10, *range(18, 28)}}}
+            'GM/GAME.DAT': {2: set(range(15)), 5: set(range(14)), 6: set(range(10, 20)), 14: {9, 10, *range(18, 28)}},
+            'GM/FACE.DAT': {3: {3}}, 'GM/CHR.DAT': {3: {4, 5}}}
 for name, specs in ps1_build.ARCHIVE_SPRITES.items():
     with open(src, 'rb') as f:
         old = ps1_iso.read_file(f, name, entries)
+    records = ps1_screens.face_records if name == 'GM/FACE.DAT' else ps1_screens.spr_records
     for k, _ in specs:
         o, n = ps1_lz.entry(old, k), ps1_lz.entry(repl[name], k)
-        recs = ps1_screens.spr_records(o)
-        assert recs == ps1_screens.spr_records(n) and len(o) == len(n), (name, k)
+        recs = records(o)
+        assert recs == records(n) and len(o) == len(n), (name, k)
         changed = {i for i, r in enumerate(recs) if ps1_screens.spr_get(o, r) != ps1_screens.spr_get(n, r)}
         assert changed == expected[name][k], (name, k, changed)
+with open(src, 'rb') as f:
+    oaf = ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries)
+naf = repl['GM/ALLFACE.DAT']
+assert len(oaf) == len(naf) and [k for k in range(38) if oaf[k * 2240:(k + 1) * 2240] != naf[k * 2240:(k + 1) * 2240]] == [3]
 print('PASS archive sprites: only the records with Japanese text replaced')
