@@ -8,7 +8,7 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import os, struct
 from collections import Counter, defaultdict
-import font, labels, levels, logo, md_screens, png, saturn_cutscenes, saturn_ui, titles
+import font, gfx, labels, levels, logo, md_screens, png, saturn_cutscenes, saturn_ui, titles
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -291,10 +291,11 @@ LEVEL = [
 LEVEL_OUTLINE = [None, 1, 1, 1, 1, 1, 1, 1, None, None, 1, 1]  # the save data screens are plain
 
 def map_img(pat, tbl, k):
-    """the pixels of map k"""
+    """the pixels of map k (an empty cell, low byte 0xff, is 0)"""
     off, w, h = maps(tbl)[k]
     cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
-    px = lambda c, x, y: pat[4 + ((c >> 8) + HALF * (c & 1) + y) * 120 + ((c & 0xfe) + x) // 2] >> 4 * (x & 1) & 15
+    px = lambda c, x, y: 0 if c & 0xff == 0xff else \
+        pat[4 + ((c >> 8) + HALF * (c & 1) + y) * 120 + ((c & 0xfe) + x) // 2] >> 4 * (x & 1) & 15
     return [[px(cells[y // 16 * w + x // 16], x % 16, y % 16) for x in range(16 * w)] for y in range(16 * h)]
 
 
@@ -303,6 +304,33 @@ def changed_cells(old, new):
     tile = lambda img, x, y: [row[x:x + 16] for row in img[y:y + 16]]
     return [(x, y, tile(new, x, y), 0) for y in range(0, len(new), 16) for x in range(0, len(new[0]), 16)
             if tile(new, x, y) != tile(old, x, y)]
+
+
+# apply_wallpaper's tiles at their (column, row) in one 168-px logo unit of the wallpaper
+_WALL_TILES = {**{7 + i: (6 + i, 1) for i in range(6)}, **{13 + i: (6 + i, 2) for i in range(6)},
+               **{23 + c: (c, 3) for c in range(1, 15)}, **{42 + c: (c, 4) for c in range(1, 15)},
+               **{61 + c: (c, 5) for c in range(1, 12)}, 73: (13, 5), 74: (14, 5)}
+
+
+def wallpaper(pat, tbl):
+    """GM/MENU.DAT entries 2 and 24 (PAT), map 0: the tower's tiled ぷよぷよ通 wallpaper (the arcade's tiles, a logo
+    unit at 0,0) -> Puyo Puyo 2 通 by the shared logo.apply_wallpaper; every 8x8 block of an old logo tile is
+    swapped (logos are on 8-px columns; one strip of entry 2 sits 1 px high, so every row is tried)"""
+    img = map_img(pat, tbl, 0)
+    buf = bytearray(32 * 75)
+    for t, (c, r) in _WALL_TILES.items():
+        gfx.tile_put(buf, t, [row[8 * c:8 * c + 8] for row in img[8 * r:8 * r + 8]])
+    old = {tuple(map(tuple, gfx.tile_get(buf, t))): t for t in _WALL_TILES if t >= 24}
+    logo.apply_wallpaper(buf, 0)
+    new = [row[:] for row in img]
+    for y in range(len(img) - 7):
+        for x in range(0, len(img[0]) - 7, 8):
+            t = old.get(tuple(tuple(row[x:x + 8]) for row in img[y:y + 8]))
+            if t:
+                for k, row in enumerate(gfx.tile_get(buf, t)):
+                    new[y + k][x:x + 8] = row
+    assert new[24:48] != img[24:48], 'no wallpaper logo at 0,0'
+    return [changed_cells(img, new)] + [[]] * (len(maps(tbl)) - 1)
 
 
 def pick_rival(pat, tbl):

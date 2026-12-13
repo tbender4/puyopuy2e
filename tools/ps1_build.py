@@ -2,7 +2,7 @@
 
 So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
 spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
-the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites and the level select and save data screens (GM/MENU.DAT)."""
+the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites, the level select and save data screens and the tower wallpaper (GM/MENU.DAT)."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
 import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_screens, script_en, text
@@ -42,8 +42,9 @@ SCREENS = (('OPT/ERR', ps1_screens.ERR, None),     # memory card messages: white
 # {archive: (PAT entry, lines or a function of the original PAT and TBL giving them, outlines)}; the TBL is the
 # entry after its PAT
 ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
-                                   (10, ps1_screens.mode_select, None),
-                                   (24, ps1_screens.LEVEL, ps1_screens.LEVEL_OUTLINE)),
+                                   (2, ps1_screens.wallpaper, None), (10, ps1_screens.mode_select, None),
+                                   (24, lambda p, t: ps1_screens.wallpaper(p, t)[:1] + ps1_screens.LEVEL[1:],
+                                    ps1_screens.LEVEL_OUTLINE)),
                    'GM/OVER.DAT': ((0, ps1_screens.continue_prompt, None), (5, ps1_screens.record_modes, None)),
                    'OP/DEMO.DAT': ((20, ps1_screens.tutorial_titles, None),
                                    (24, lambda p, t: ps1_screens.tutorial_here(p, t, 0, ((56, 16),)), None),
