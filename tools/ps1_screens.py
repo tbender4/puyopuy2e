@@ -327,15 +327,21 @@ def here(spr, k, fill, colour):
 
 
 # The practice level cards (records 3-5): (word, letter width, shades top to bottom, the kana's colours, a pixel
-# of each kana and the part of its group to keep: the puyo or the hair the kana touch)
+# of each kana and the part of its group to keep: the puyo or the hair the kana touch, the art to move below the
+# word (a pixel, its colours, a pixel of another colour inside it, rows down) and the art the kana covered, drawn
+# by hand (x, y, colours rightwards in hex))
 PRACTICE_CARDS = (
     ('BEGINNER', 6, (15, 15, 11, 11, 11, 6, 6), {3, 6, 11, 15},
-     [((46, 5), None), ((37, 6), None), ((23, 8), None), ((31, 9), None), ((27, 10), None)]),
+     [((46, 5), None), ((37, 6), None), ((23, 8), None), ((31, 9), None), ((27, 10), None)],
+     ((5, 8), {2, 4, 5, 8, 9, 10, 13, 14, 15}, (12, 13), 15), ()),     # the red puyo, the frame's corner to the word's
     ('SKILLED', 7, (9, 9, 5, 5, 5, 4, 4), {2, 4, 5, 9},
-     [((26, 4), lambda x, y: (x - 25.5) ** 2 + (y - 31.5) ** 2 <= 72), ((43, 4), None)]),
+     [((26, 4), lambda x, y: (x - 25.5) ** 2 + (y - 31.5) ** 2 <= 72), ((43, 4), None),
+      ((59, 17), lambda x, y: x - y < 39)], None, ((24, 23, '1111'),)),     # the red puyo's top outline as its side's
     ('GRADUATE', 6, (15, 15, 12, 12, 12, 10, 9), {2, 7, 9, 10, 12, 15},
-     [((6, 5), None), ((40, 5), lambda x, y: y >= 17), ((45, 5), None), ((48, 5), None), ((17, 7), None),
-      ((52, 8), None), ((16, 24), None), ((17, 29), None)]),
+     [((6, 5), None), ((40, 5), lambda x, y: y >= 21 or (y >= 17 and x >= 37)), ((45, 5), None), ((48, 5), None),
+      ((17, 7), None), ((52, 8), None), ((16, 24), None), ((17, 29), None)], None,
+     ((24, 37, '3'), (24, 38, '33'), (18, 39, '1effe1333'), (18, 40, 'effffe133'), (18, 41, '811111133'),
+      (18, 42, '1efffe133'), (18, 43, '11ffe8333'), (23, 44, '33'))),     # the blue puyo's right eye (its left, 7 px on) and rim
 )
 
 
@@ -354,34 +360,58 @@ def _erase(img, seed, colours, keep):
                     todo.append((nx, ny))
 
 
-def _drop_bare_outline(img):
-    """black (1) inside the card frame with nothing but background or black around it: the outline of what
-    was erased"""
-    while True:
-        bare = [(x, y) for y in range(3, 61) for x in range(3, 61) if img[y][x] == 1 and
-                all(img[y + dy][x + dx] in (0, 1) for dx in (-1, 0, 1) for dy in (-1, 0, 1))]
-        if not bare:
-            return
-        for x, y in bare:
-            img[y][x] = 0
+def _near(x, y, r, test):
+    """test holds for a pixel inside the card frame within r of (x, y)"""
+    return any(test(xx, yy) for yy in range(max(3, y - r), min(61, y + r + 1))
+               for xx in range(max(3, x - r), min(61, x + r + 1)))
+
+
+def _outline(img, jp):
+    """the art's 2-px black outline (as drawn in jp) redone wherever the card changed: black within a round 2 px of
+    art, else background"""
+    changed = {(x, y) for y in range(64) for x in range(64) if img[y][x] != jp[y][x]}
+    for y in range(3, 61):
+        for x in range(3, 61):
+            if img[y][x] in (0, 1) and _near(x, y, 2, lambda a, b: (a, b) in changed):
+                img[y][x] = int(_near(x, y, 2, lambda a, b: img[b][a] > 1 and (a - x) ** 2 + (b - y) ** 2 <= 5))
 
 
 def level_cards(spr):
     """GM/MENU.DAT entry 26 (SPR, 64x64 cards): records 0-2 are Saturn's Practice, Normal and Tsuu cards; the
-    practice levels 3-5 lose their kana and get the level's word in the kana's shades, lettered as on Saturn"""
+    practice levels 3-5 lose their kana and get the level's word in the kana's shades, lettered as on Saturn,
+    behind the art"""
     d = bytearray(spr)
     recs = spr_records(d)
     for rec, img in zip(recs, saturn_ui.difficulty_cards(*(spr_get(d, r) for r in recs[:3]))):
         spr_put(d, rec, img)
-    for rec, (word, w, shades, colours, kana) in zip(recs[3:6], PRACTICE_CARDS):
+    for rec, (word, w, shades, colours, kana, move, pixels) in zip(recs[3:6], PRACTICE_CARDS):
         img = spr_get(d, rec)
+        jp = [row[:] for row in img]
         for seed, keep in kana:
             assert img[seed[1]][seed[0]] in colours, (word, seed)
             _erase(img, seed, colours, keep)
-        for y in range(3, 16):          # the word's band, above the hair: the rest of the kana, card 3's puyo
+        moved = []
+        if move:
+            (sx, sy), cols, (ix, iy), dy = move
+            assert img[sy][sx] in cols and img[iy][ix] not in cols, word
+            before = [row[:] for row in img]
+            _erase(img, (sx, sy), cols, None)
+            img[iy][ix] = 0
+            moved = [(x, y + dy, before[y][x]) for y in range(64) for x in range(64)
+                     if img[y][x] != before[y][x] and 3 <= y + dy < 61]
+        for y in range(3, 16):          # the word's band, above the hair: the rest of the kana
             img[y][3:61] = [0] * 58
-        _drop_bare_outline(img)
-        saturn_ui.stamp_card(img, saturn_ui.render_card_word(word, w, 13, 1, shades), 4)
+        for x, y, c in moved:
+            img[y][x] = c
+        for x, y, run in pixels:
+            img[y][x:x + len(run)] = [int(c, 16) for c in run]
+        _outline(img, jp)
+        art = [row[:] for row in img]
+        saturn_ui.stamp_card(img, saturn_ui.render_card_word(word, w, 13, 1, shades), 3)
+        for y in range(3, 61):          # the art and its black ring in front of the word
+            for x in range(3, 61):
+                if art[y][x] and _near(x, y, 1, lambda a, b: art[b][a] > 1):
+                    img[y][x] = art[y][x]
         spr_put(d, rec, img)
     return bytes(d)
 
