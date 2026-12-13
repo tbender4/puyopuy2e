@@ -1,8 +1,9 @@
 # Puyo Puyo 2: Mega Drive / Genesis English Translation
 
-Port of `puyopuy2e` to the Mega Drive release **Puyo Puyo 2** (Japan, v1.1).
-Besides everything shared with [the arcade](README_ARCADE.md) and [Saturn](README_SATURN.md) versions, the
-Mega Drive menus and screens, which exist only on this cartridge, are redrawn in English.
+Port of [puyopuy2e](README.md) to the Mega Drive release **Puyo Puyo 2** (Japan, v1.1).
+Besides everything shared with [the arcade](README_ARCADE.md), [Saturn](README_SATURN.md),
+and [PlayStation](README_PS1.md) versions, the Mega Drive menus and screens, which exist
+only on this cartridge, are redrawn in English.
 
 ![the title in BizHawk](screenshots/md/title_en.png)
 ![a character profile](screenshots/md/profile_en.png)
@@ -61,7 +62,7 @@ puyo2mdlink is still changing, so there is no patch for this one in the releases
 
 ## What is translated
 
-### Shared with the arcade and Saturn versions
+### Shared with the arcade, Saturn, and PlayStation versions
 - title logo
 - the 12 attract tutorial pages
 - gameplay HUD
@@ -72,7 +73,7 @@ puyo2mdlink is still changing, so there is no patch for this one in the releases
 ### Shared with the arcade version
 - the 58 character profiles
 
-### Shared with the Saturn version
+### Shared with the Saturn and PlayStation versions
 - mode select and pause
 - 2P rule select and its rule descriptions
 - Rule Editor

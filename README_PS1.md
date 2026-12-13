@@ -1,7 +1,7 @@
 # Puyo Puyo 2: PlayStation English Translation
 
 English translation of **Puyo Puyo Tsuu: Ketteiban** (ぷよぷよ通 決定盤, `SLPS-00530`)
-for the Sony PlayStation, porting `puyopuy2e` from the [arcade](README_ARCADE.md),
+for the Sony PlayStation, porting [puyopuy2e](README.md) from the [arcade](README_ARCADE.md),
 [Mega Drive](README_MD.md), and [Sega Saturn](README_SATURN.md) builds.
 
 The PlayStation release is an arranged port of the Saturn version. It keeps the voiced story skits
@@ -13,7 +13,7 @@ staff roll is redrawn in English.
 ![Difficulty select](screenshots/ps1/difficulty_en.png)
 
 > **Status:** In progress on branch `ps1`. All visual text, menus, tutorials, match graphics, skit
-> signs/captions, and the staff roll are translated. Story skit and ending subtitles are next
+> signs/captions, and the staff roll are translated. Story skit and ending subtitles are next.
 
 ## Highlights
 
@@ -70,7 +70,7 @@ Test suite does the following:
 - Confirms only replaced-file sectors change and read back cleanly
 - Checks the 12 relocated tutorial pages
 - Verifies every rendered screen and staff-roll line
-- Validates sprite record bounds and VRAM non-overlap.
+- Validates sprite record bounds and VRAM non-overlap
 
 ## Emulator Notes
 
@@ -99,16 +99,15 @@ Test suite does the following:
   `RULE SET`, `STORY DEMO`, `CHAIN LIMIT`, `MAX CHAIN`, `COCKATRICE`)
 
 ### Shared with Saturn
-- Difficulty cards (`PRACTICE`, `NORMAL`, `TSUU`), save file select, Tsuu character select
-  (`START!`), and `SHOW/SHOW.FLD` skit art (Nomi's six signs and Cockadoodle's two vertical
-  caption strips)
+- Difficulty cards (`PRACTICE`, `NORMAL`, `TSUU`), save file select and delete data, Tsuu character
+  select (`START!`), bonus video titles (`PUYO PUYO TSUU TV AD`, `HIGH-TECH STRATEGY`), and
+  `SHOW/SHOW.FLD` skit art (Nomi's six signs and Cockadoodle's two vertical caption strips)
 
 ### PlayStation only
 - Tilted `DEFINITIVE EDITION` stamp (`OP/DEMO.DAT` 31)
 - Practice course cards (`BEGINNER`, `SKILLED`, `GRADUATE`)
 - Memory card messages (`OPT/ERR`) and save file title
 - Act Against AIDS full message page (`OPT/AAA`) and OPTION item
-- Bonus video titles (`PUYO PUYO TSUU TV AD`, `HIGH-TECH STRATEGY`)
 - `BEST RECORDS` mode labels (`1 PLAYER PUYO`, `ENDLESS PUYO`) and in-match rule banners
   (`NORMAL RULES`, `POINT PUYO`, `HARD PUYO 1`, `HARD PUYO 2`)
 - PlayStation-specific five-page ending staff roll across all five endings (`SHOW/SHOW.FLD`),
@@ -149,6 +148,6 @@ Test suite does the following:
   PS1-specific staff and voice cast (Minako Ozawa, Yushiro Otsuka, Takafumi Tanida, Cosmos
   Computer) taken from the disc's staff roll and cross-checked with VGMdb, Wikipedia, and Behind
   The Voice Actors.
-- Text font: [Spleen](https://github.com/fcambus/spleen) 8x16 and 6x12 by Frederic Cambus
+- Text font: [Spleen](https://github.com/fcambus/spleen) 8x16 by Frederic Cambus
   (BSD 2-clause, `font/LICENSE-spleen`).
-- *Puyo Puyo Tsuu: Ketteiban* (C) Compile 1996. No game data is distributed.
+- *Puyo Puyo Tsuu: Ketteiban* © Compile 1996. No game data is distributed.

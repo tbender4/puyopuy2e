@@ -16,7 +16,8 @@ translation by J2e Translations (Skeleton-T, Mini Zombie, Sukiyapodes, ...).
 *`puyopuy2e`: the title (MAME) and a tutorial page (mame2003-plus core).*
 
 Part of the multi-platform [Puyo Puyo 2 English](README.md) project, also ported to the
-Mega Drive ([README_MD.md](README_MD.md)) and the Sega Saturn ([README_SATURN.md](README_SATURN.md)).
+Mega Drive ([README_MD.md](README_MD.md)), Sega Saturn ([README_SATURN.md](README_SATURN.md)),
+and Sony PlayStation ([README_PS1.md](README_PS1.md)).
 
 ## For dummies
 
@@ -218,7 +219,7 @@ are the big lettering. Only the Python 3 standard library is used.
 | `font/title_font.py` | the capitals of the tutorial titles and small labels |
 | `tools/titles.py` | the tutorial page titles |
 | `tools/labels.py` | the other screens' graphics and the service menu words |
-| `tools/menu_credits.py` | the credits on the TEST SYSTEM page (and the Mega Drive GAME OPTION and Saturn OPTION pages) |
+| `tools/menu_credits.py` | the credits on the TEST SYSTEM page (and the Mega Drive GAME OPTION, Saturn OPTION, and PlayStation OPTION pages) |
 | `tools/logo.py` | the title logo |
 | `tools/linkmsg.py` | the join-in and link messages |
 | `tools/levels.py` | the level select labels |
@@ -235,11 +236,11 @@ Technical notes on the game: [docs/notes.md](docs/notes.md).
 
 - Translation and hacking: Zanac (Vanni Brutto).
 - Character names: from the Super Puyo Puyo 2 English translation by J2e Translations.
-- Staff names (Mega Drive and Saturn staff rolls): romanized as
+- Staff names (Mega Drive, Saturn, and PlayStation staff rolls): romanized as
   [MobyGames](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/) credits them,
   cross-checked with the [raido.moe](http://raido.moe/staff/md/md_puyo_puyo_2.html) staff
   pages and [VGMdb](https://vgmdb.net/product/13206).
-- Mega Drive and Saturn ports: thomasbender (tbender4).
+- Mega Drive, Saturn, and PlayStation ports: thomasbender (tbender4).
 - Saturn skit subtitles: wording starts from Domino054's
   [translated cutscene videos](https://youtu.be/aKZwf3sSVWM).
 - Text fonts: [Spleen](https://github.com/fcambus/spleen) 8x16 and 6x12 by Frederic Cambus, BSD

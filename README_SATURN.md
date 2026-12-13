@@ -1,8 +1,9 @@
 # Puyo Puyo 2: Sega Saturn English Translation
 
-Port of `puyopuy2e` to the Sega Saturn release **Puyo Puyo Tsuu** (`T-6601G`, V1.200).
-Besides everything shared with [the arcade](README_ARCADE.md) and [Mega Drive](README_MD.md) versions, the
-Saturn menus, cards and dialogs, which exist only on this disc, are redrawn in English.
+Port of [puyopuy2e](README.md) to the Sega Saturn release **Puyo Puyo Tsuu** (`T-6601G`, V1.200).
+Besides everything shared with [the arcade](README_ARCADE.md), [Mega Drive](README_MD.md),
+and [PlayStation](README_PS1.md) versions, the Saturn menus, cards, dialogs, and subtitled
+skits are redrawn in English.
 
 ![the title in BizHawk](screenshots/saturn/title_en.png)
 ![the 1P difficulty cards](screenshots/saturn/difficulty_en.png)
@@ -54,7 +55,7 @@ default output `dist/saturn/`.
 
 ## What is translated
 
-### Shared with the arcade and Mega Drive versions
+### Shared with the arcade, Mega Drive, and PlayStation versions
 - title logo
 - the 12 attract tutorial pages
 - gameplay HUD
@@ -62,17 +63,21 @@ default output `dist/saturn/`.
 - level select
 - Act Against AIDS
 
-### Shared with the Mega Drive version
+### Shared with the Mega Drive and PlayStation versions
 - mode select and pause
 - 2P rule select and its rule descriptions
 - Rule Editor
 - options romaji
 
-### Saturn only
-- The 1P difficulty cards and their descriptions
-- Save file select, delete data, and the backup RAM and controller messages
+### Shared with the PlayStation version
+- The 1P difficulty cards (`PRACTICE`, `NORMAL`, `TSUU`) and their descriptions
+- Save file select and delete data
 - Tsuu mode character select
 - The sound test's two bonus video titles
+- Skit signs and captions (Nomi's signs and Cockadoodle's captions)
+
+### Saturn only
+- Backup RAM and controller messages
 - The ending staff roll
   - credits sourced from [MobyGames](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/sega-saturn/)
 
