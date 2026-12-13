@@ -6,9 +6,9 @@ TBL: u16 map count, u16 size, u16 word offsets (from the offset list); a map is 
 A cell may start at any even u, so text is drawn as strips of 8-px characters: a cell at u = 8k shows
 characters k and k+1 of a strip. The strips cover every character pair the English lines need, which fits
 far more text into the sheet than whole tiles would (same file sizes)."""
-import struct
+import os, struct
 from collections import Counter, defaultdict
-import font, labels, levels, md_screens, saturn_cutscenes, saturn_ui, titles
+import font, labels, levels, logo, md_screens, png, saturn_cutscenes, saturn_ui, titles
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -726,3 +726,45 @@ def show_skit_art(fld):
         assert s.count(old) == 1, (entry, old.hex())
         out[off:off + sz] = s.replace(old, new)
     return bytes(out)
+
+
+# OP/DEMO.DAT entry 19 (title logo): replace groups 0-1 (ぷ, よ) with arcade logo_puyo.png (Pu, yo) and blank
+# groups 2-4 (the 3 red puyo frames); groups 5-8 (通 + green puyos, from offset 0x0df4) stay untouched.
+# Each tuple: (record offset in header, w, h, u, v, x, y, group_idx, sx, sy)
+_LOGO_RECS = (
+    (0x004, 32, 24,   0,  0,  2, -13, 0,  0,  0),
+    (0x014, 32, 24,  32,  0,  2,  11, 0,  0, 24),
+    (0x024, 32,  8,  64,  0,  2,  35, 0,  0, 48),
+    (0x034, 24, 32,   0, 24, 34,  11, 0, 32, 24),
+    (0x054, 24, 32,  24, 24, -4,  11, 1, 50, 24),
+    (0x064, 24, 24,  96,  0, 20,  11, 1, 74, 24),
+    (0x074, 24,  8, 120,  0, 20,  35, 1, 74, 48),
+    (0x084, 16,  8, 144,  0, -4,  43, 1, 50, 56),
+)
+
+
+def title_logo(spr):
+    """OP/DEMO.DAT entry 19 (SPR): English 'Puyo Puyo 通' logo (no-red-puyos), reusing assets/gfx/logo_puyo.png"""
+    d = bytearray(spr)
+    gimgs = logo._split_groups(png.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'gfx', 'logo_puyo.png')))
+    at = 0x01f4
+    d[at:0x0df4] = bytes(0x0df4 - at)
+    for p, w, h, u, v, x, y, gi, sx, sy in _LOGO_RECS:
+        d[p:p + 4] = bytes((w, h, u, v))
+        struct.pack_into('<2hI', d, p + 8, x, y, at)
+        spr_put(d, (w, h, at), [(row[sx:sx + w] + [0] * w)[:w] for row in gimgs[gi][sy:sy + h]])
+        at += w * h // 2
+    for p in (0x0a4, 0x0c4, 0x0e4):             # blank the 3 red puyo frames at unused VRAM (216, 0)
+        d[p:p + 4] = bytes((8, 8, 216, 0))
+        struct.pack_into('<I', d, p + 12, at)
+        at += 32
+    assert at <= 0x0df4, 'title_logo overflow: 0x%x' % at
+    return bytes(d)
+
+
+def title_stamp(spr):
+    """OP/DEMO.DAT entry 31 (SPR, 128x64): 決定盤 tilted anti-aliased stamp -> DEFINITIVE EDITION"""
+    d = bytearray(spr)
+    img = png.read(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'gfx', 'ps1_stamp.png'))
+    spr_put(d, spr_records(d)[0], img)
+    return bytes(d)

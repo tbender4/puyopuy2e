@@ -55,6 +55,7 @@ ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa))
                                    (9, ps1_screens.start), (22, ps1_screens.rule_select),
                                    (26, ps1_screens.level_cards)),    # {archive: (SPR entry, function of it)}
                    'GM/GAME.DAT': tuple((k, lambda d, k=k: ps1_screens.game_texts(d, k)) for k in (2, 5, 6, 14)),
+                   'OP/DEMO.DAT': ((19, ps1_screens.title_logo), (31, ps1_screens.title_stamp)),
                    'GM/FACE.DAT': ((3, ps1_screens.nomi_face),),
                    'GM/CHR.DAT': ((3, ps1_screens.nomi_chr),)}
 OPTION_LISTS = (0x78a80, 0x78cf0)

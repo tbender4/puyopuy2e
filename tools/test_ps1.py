@@ -139,13 +139,29 @@ print('PASS OPT sprites: the nuisance values and OPTION items are English, the h
 # MENU: Nomi, START!, rule select, level cards; GAME: the match texts
 expected = {'GM/MENU.DAT': {4: {3}, 8: {9}, 9: {0}, 22: {0, 1, 2, 3, 4, 5, 6, 7}, 26: {0, 1, 2, 3, 4, 5}},
             'GM/GAME.DAT': {2: set(range(15)), 5: set(range(14)), 6: set(range(10, 20)), 14: {9, 10, *range(18, 28)}},
-            'GM/FACE.DAT': {3: {3}}, 'GM/CHR.DAT': {3: {4, 5}}}
+            'OP/DEMO.DAT': {31: {0}}, 'GM/FACE.DAT': {3: {3}}, 'GM/CHR.DAT': {3: {4, 5}}}
 for name, specs in ps1_build.ARCHIVE_SPRITES.items():
     with open(src, 'rb') as f:
         old = ps1_iso.read_file(f, name, entries)
     records = ps1_screens.face_records if name == 'GM/FACE.DAT' else ps1_screens.spr_records
     for k, _ in specs:
         o, n = ps1_lz.entry(old, k), ps1_lz.entry(repl[name], k)
+        if (name, k) == ('OP/DEMO.DAT', 19):        # groups 0-4 repacked; groups 5-8 (通 + green puyos) untouched
+            assert len(o) == len(n) and o[0x104:0x1f4] == n[0x104:0x1f4] and o[0x0df4:] == n[0x0df4:], (name, k)
+            orecs, nrecs = records(o), records(n)
+            assert len(orecs) == len(nrecs), (name, k)
+            assert all(not any(v for r in ps1_screens.spr_get(n, nrecs[i]) for v in r) for i in (8, 9, 10)), (name, k)
+            used = set()
+            for p in range(4, 0x1e4, 16):
+                w, h, u, v = n[p:p + 4]
+                if not w:
+                    continue
+                assert u + w <= 240 and v + h <= 80, (name, k, p, w, h, u, v)
+                if p not in (0x0a4, 0x0c4, 0x0e4):
+                    box = {(u + x, v + y) for y in range(h) for x in range(w)}
+                    assert not (used & box), (name, k, 'VRAM overlap at', hex(p))
+                    used |= box
+            continue
         recs = records(o)
         assert recs == records(n) and len(o) == len(n), (name, k)
         changed = {i for i, r in enumerate(recs) if ps1_screens.spr_get(o, r) != ps1_screens.spr_get(n, r)}
