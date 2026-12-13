@@ -106,7 +106,7 @@ Use the default patch for a US BIOS or the `-jp.bps` variant for a Japanese BIOS
 powershell -ExecutionPolicy Bypass -File .\patch.ps1 "Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" puyopuy2e-ps1-vX.Y.bps
 ```
 
-Both write `Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin` and a matching `.cue`
+Both write `Puyo Puyo Tsuu - Definitive Edition (USA) (English) (Rev 1).bin` and a matching `.cue`
 next to the original. Open the new `.cue` in your emulator.
 
 Both patchers accept a custom output `.bin` as the third argument and write a single-track
@@ -123,8 +123,8 @@ A Python script is available (see [technical notes](docs/ps1.md)).
 python3 make_puyopuy2e_ps1.py [--region jp] ["Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" | FOLDER] [OUT_DIR]
 ```
 
-The default input is `ps1/` and the default output `dist/ps1/`. Both regions use
-the same filenames, so choose separate output folders to keep both builds.
+The default input is `ps1/` and the default output `dist/ps1/`. The output filename
+includes the selected region, for example `(USA)` by default or `(Japan)` with `--region jp`.
 
 ### Options
 - `--region` sets the disc region to `us` (default) or `jp`.

@@ -225,7 +225,7 @@ case "$PATCH_ABS" in
         # Identify the disc independently of the BIN and patch filenames.
         size=$(wc -c < "$ROM_ABS")
         if [ "$size" -eq 502810560 ]; then
-            OUT=${OUT:-"$ROM_DIR/Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin"}
+            OUT=${OUT:-"$ROM_DIR/Puyo Puyo Tsuu - Definitive Edition (USA) (English) (Rev 1).bin"}
         else
             OUT=${OUT:-"$ROM_DIR/Puyo Puyo 2 (English) (Track 1).bin"}
         fi

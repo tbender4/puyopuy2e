@@ -150,7 +150,7 @@ $resolveOut = {
 if ($patchPath.ToLower().EndsWith('.bps')) {
     # The source size distinguishes the two discs even if the files were renamed.
     $isPlayStation = (Get-Item -LiteralPath $romPath).Length -eq 502810560
-    $default = if ($isPlayStation) { 'Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin' } else { 'Puyo Puyo 2 (English) (Track 1).bin' }
+    $default = if ($isPlayStation) { 'Puyo Puyo Tsuu - Definitive Edition (USA) (English) (Rev 1).bin' } else { 'Puyo Puyo 2 (English) (Track 1).bin' }
     $outFull = & $resolveOut $Out $default
     if ($isPlayStation) {
         $cuePath = [IO.Path]::ChangeExtension($outFull, '.cue')

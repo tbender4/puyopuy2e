@@ -12,7 +12,8 @@ import ps1_build, ps1_iso
 ORIG_NAME = 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin'
 ORIG_CRC = 0x45cdf1fa
 ORIG_SIZE = 502810560
-OUT_NAME = 'Puyo Puyo Tsuu - Ketteiban (English) (Rev 1)'     # the Redump name, region -> (English)
+def out_name(region):
+    return 'Puyo Puyo Tsuu - Definitive Edition (%s) (English) (Rev 1)' % ('Japan' if region == 'jp' else 'USA')
 
 
 def build_bin(src, out_bin, region='us'):
@@ -39,10 +40,11 @@ def main():
     if os.path.isdir(src):
         src = os.path.join(src, ORIG_NAME)
     out_dir = args.out or os.path.join(HERE, 'dist', 'ps1')
-    out_bin = os.path.join(out_dir, OUT_NAME + '.bin')
+    name = out_name(args.region)
+    out_bin = os.path.join(out_dir, name + '.bin')
     build_bin(src, out_bin, args.region)
-    with open(os.path.join(out_dir, OUT_NAME + '.cue'), 'w', newline='\r\n') as f:
-        f.write('FILE "%s" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' % (OUT_NAME + '.bin'))
+    with open(os.path.join(out_dir, name + '.cue'), 'w', newline='\r\n') as f:
+        f.write('FILE "%s" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n' % (name + '.bin'))
     print('written', out_bin)
 
 
