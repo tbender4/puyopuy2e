@@ -14,8 +14,24 @@ class BlockPIL:
 sys.meta_path.insert(0, BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import font, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_screens
+import font, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs
 from saturn_iso import SECTOR_RAW
+
+# 0. the hook assembler (expected words checked against capstone); a register used right after its load raises
+a = ps1_mips.Asm(0x80062224)
+a.jal(0x8006fd38); a.jr('ra'); a.ori('v0', 'zero', 4); a.sltiu('v0', 'v0', 0x20)
+a.addiu('v0', 'v0', 0x200); a.label('x'); a.bne('v0', 'zero', 'x'); a.sw('ra', -4, 'sp')
+a.lw('ra', 0x10, 'sp'); a.sll('t0', 't1', 2); a.move('a0', 's1'); a.la('t0', 0x8011821c)
+a.beq('zero', 'zero', 'y'); a.label('y'); a.bgez('a0', 'x'); a.j(0x8007fe58); a.li('t3', 0x12345678)
+assert a.words() == [0x0c01bf4e, 0x03e00008, 0x34020004, 0x2c420020, 0x24420200, 0x1440ffff, 0xafbffffc,
+                     0x8fbf0010, 0x00094080, 0x02202021, 0x3c088012, 0x2508821c, 0x10000000, 0x0481fff7,
+                     0x0801ff96, 0x3c0b1234, 0x356b5678], [hex(w) for w in a.words()]
+try:
+    a.lw('t0', 0, 'sp'); a.addu('t1', 't0', 't0')
+    raise SystemExit('FAIL ps1_mips: load delay not caught')
+except AssertionError:
+    pass
+print('PASS ps1_mips encodings')
 
 src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'ps1', 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin')
 DATA = ps1_iso.DATA
@@ -200,7 +216,10 @@ nfld = repl['SHOW/SHOW.FLD']
 assert len(ofld) == len(nfld)
 oents, nents = ps1_screens.show_unpack(ofld), ps1_screens.show_unpack(nfld)
 changed_ents = {i for i in range(158) if oents[i] != nents[i]}
-assert changed_ents == {8, 9, 15, 42, 43, 46, 47, 61, 69, 71, 73, 91, 107, 143, 149, 151, 153, 155, 157}, changed_ents
+import subtitles_ps1
+assert changed_ents == {8, 9, 15, 42, 43, 46, 47, 61, 69, 71, 73, 91, 107, 143, 149, 151, 153, 155, 157} | set(subtitles_ps1.SUBTITLES), changed_ents
+for e, lines in subtitles_ps1.SUBTITLES.items():
+    assert nents[e] == oents[e] + ps1_subs.block(lines), e
 show_expected = {9: {30, 31}, 15: {10}, 43: {55, 56, 57, 58}, 47: {36}, 61: {24}, 69: {15, 16},
                  71: {14, 15, 16, 17}, 73: {33, 34}, 91: {49, 50}, 107: {52, 53}, 143: {25}}
 for entry, want in show_expected.items():
@@ -231,3 +250,38 @@ for entry, first in ps1_credits.ENDINGS:
     assert changed_sub == set(range(first, first + 10)), (entry, changed_sub)
     assert [ps1_lz.entry(narc, k) for k in range(first, first + 10)] == ref_roll, entry
 print('PASS SHOW/SHOW.FLD: all skit signs/captions/SFX and 5 staff rolls verified (zero VRAM overlap)')
+
+# 7. subtitle blocks: Saturn's lines (same entry numbers) fit after every PS1 script, and decode back
+from subtitles_en import SUBTITLES
+worst = min((ps1_subs.SCRIPT_BUF - len(ps1_subs.append(oents[e], lines)), e) for e, lines in SUBTITLES.items())
+for e, lines in SUBTITLES.items():
+    blk = ps1_subs.block(lines)
+    assert blk.endswith(ps1_subs.MARK) and struct.unpack_from('<H', blk, len(blk) - 4)[0] == len(blk), e
+    cues = []
+    for p in (2, struct.unpack_from('<H', blk)[0]):
+        while struct.unpack_from('<H', blk, p)[0] != 0xffff:
+            first, last, x2, y = struct.unpack_from('<HHBB', blk, p)
+            text, speaker, _ = blk[p + 6:].split(b'\0', 2)
+            cues.append((first, last, x2 * 2, y, text.decode(), speaker.decode() or text.decode()))
+            p += 8 + len(text) + len(speaker)
+        assert p + 2 in (struct.unpack_from('<H', blk)[0], len(blk) - 4), e
+    clamp = lambda x, t: min(max(x, ps1_subs.width(t) // 2 + 4), 316 - ps1_subs.width(t) // 2)
+    want = [(a, b, clamp(x, (s or [t])[0]) // 2 * 2, y, t, (s or [t])[0]) for a, b, (x, y), t, *s in lines]
+    assert sorted(cues) == sorted(want), e
+print('PASS subtitles: %d entries decode back and fit their script buffer (tightest: entry %d, %d B spare)'
+      % (len(SUBTITLES), worst[1], worst[0]))
+
+# 8. the hooks' font and lane image match Saturn's caption pixels (one-line texts, ink and ring)
+import saturn_cutscenes
+def _pixels(img):
+    pts = {(x, y, v) for y, row in enumerate(img) for x, v in enumerate(row) if v}
+    x0, y0 = min(p[0] for p in pts), min(p[1] for p in pts)
+    return {(x - x0, y - y0, v) for x, y, v in pts}
+one = sorted({t for lines in SUBTITLES.values() for line in lines for t in line[3:] if '\n' not in t})
+for t in one:
+    assert _pixels(ps1_subs.raster(t)) == _pixels(saturn_cutscenes._subtitle_img(t, 15, 1)), t
+kanji = bytearray(repl[ps1_build.FONT_FILE])
+kanji[ps1_subs.FONT_AT:ps1_subs.SCRATCH_END] = bytes(ps1_subs.SCRATCH_END - ps1_subs.FONT_AT)
+ps1_subs.put_font(kanji)
+assert kanji == repl[ps1_build.FONT_FILE], 'KANJI.DAT: the subtitle font'
+print('PASS subtitle font: %d one-line captions match Saturn pixel for pixel' % len(one))

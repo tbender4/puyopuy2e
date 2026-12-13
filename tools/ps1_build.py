@@ -2,10 +2,11 @@
 
 So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
 spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
-the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites, the level select and save data screens and the tower wallpaper (GM/MENU.DAT)."""
+the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites, the level select and save data screens, the tower wallpaper (GM/MENU.DAT) and the cutscene subtitles (tools/ps1_subs.py)."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
-import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_screens, script_en, text
+import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_screens, ps1_subs, script_en, text
+from subtitles_ps1 import SUBTITLES
 
 EXE = 'SLPS_005.30'
 FONT_FILE = 'KANJI.DAT'         # the text font, resident at RAM 0x800e1308: glyph of code c at c * 32
@@ -110,7 +111,8 @@ def apply_text(exe, font_size):
 
 
 def apply_credits(exe, sfont, at):
-    """the icons into SFONT.DAT, the credit lines at `at` (exe offset); returns the new SFONT.DAT"""
+    """the icons into SFONT.DAT, the credit lines at `at` (exe offset); returns the new SFONT.DAT and the
+    offset after the lines"""
     img = bytearray(sfont)
     for k, icon in enumerate(menu_credits.ICONS):
         x0 = (0x94 + k & 0x1f) * 8
@@ -132,7 +134,21 @@ def apply_credits(exe, sfont, at):
                 struct.pack_into('<I', exe, e + 4, RAM + at)
                 at, n = at + len(new), n + 1
     assert n == 6, 'expected rows 24-26 on both OPTION pages'
-    return bytes(img)
+    return bytes(img), at
+
+
+def apply_subtitles(exe, fnt, at):
+    """the cutscene subtitle hooks after the credit lines (which end at `at`), their font into KANJI.DAT;
+    returns KANJI.DAT"""
+    code_at, code, patches = ps1_subs.hooks()
+    assert at <= code_at and code_at + len(code) <= TUT_END, 'subtitle hooks: no room'
+    exe[code_at:code_at + len(code)] = code
+    for ram, old, new in patches:
+        assert struct.unpack_from('<I', exe, ram - RAM)[0] == old, 'subtitle patch at 0x%x' % ram
+        struct.pack_into('<I', exe, ram - RAM, new)
+    fnt = bytearray(fnt)
+    ps1_subs.put_font(fnt)
+    return bytes(fnt)
 
 
 def build(src_bin):
@@ -160,8 +176,11 @@ def build(src_bin):
         show_ents = ps1_screens.show_unpack(fld)
         ps1_credits.apply_ents(show_ents)
         ps1_screens.show_skit_art(show_ents)
+        for entry, lines in SUBTITLES.items():
+            show_ents[entry] = ps1_subs.append(show_ents[entry], lines)
         screens['SHOW/SHOW.FLD'] = ps1_screens.show_pack(show_ents, len(fld))
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
-    sf = apply_credits(exe, sfont, at)
+    sf, at = apply_credits(exe, sfont, at)
+    fnt = apply_subtitles(exe, fnt, at)
     return {EXE: bytes(exe), FONT_FILE: fnt, SFONT: sf, **screens}
