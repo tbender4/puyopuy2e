@@ -82,13 +82,16 @@ SUBTITLES = {
     14: [  # DRACO_T XA4_c0
         (456, 672, (271, 110), 'Today is the day we settle this.', 'Today is the day\nwe settle this.'),  # opponent: 今日という今日こそ、決着をつけるわよ。
         (689, 870, (95, 117), "Huh? Haven't you learned your lesson?", "Huh? Haven't you learned\nyour lesson?"),  # Arle: えーっ。まだこりてないの？
-        (876, 960, (271, 110), 'Of course not.'),  # opponent: あたりまえよ。ふふふっ。
+        (876, 960, (271, 110), 'Of course not. Hee hee!'),  # opponent: あたりまえよ。ふふふっ。
         (983, 1138, (271, 110), 'Now, change into your swimsuit.', 'Now, change into\nyour swimsuit.'),  # opponent: さあ、水着にきがえて。
         (1161, 1396, (95, 117), 'A-a swimsuit? Not the Puyo Underworld?', 'A-a swimsuit? Not\nthe Puyo Underworld?'),  # Arle: み、水着？ぷよぷよ地獄じゃないの？
         (1414, 1718, (271, 110), "I can't win at that, so we're having\na beauty contest instead!"),  # opponent: それじゃかなわないから、美少女コンテストで勝負しようってんじゃない。
         (1852, 2011, (95, 117), 'Whoa! Wait, wait!'),  # Arle: わ～～っ！待った待った。
+        (1966, 2026, (271, 110), 'Look!'),  # opponent: ほら！
         (2013, 2127, (95, 117), 'Th-this really calls...'),  # Arle: こ、ここはやっぱりい！
+        (2066, 2126, (271, 110), 'Look, look!'),  # opponent: ほら、ほら！
         (2131, 2224, (95, 117), '...for the Puyo Underworld!'),  # Arle: いや、ぷよぷよ地獄しかないって！
+        (2222, 2282, (271, 110), 'Look!'),  # opponent: ほら！
         (2226, 2342, (95, 117), 'No, really!'),  # Arle: あ、いや、ほんとに！
     ],
     16: [  # DRAGO_N XAA_c6
@@ -104,7 +107,9 @@ SUBTITLES = {
         (935, 1000, (95, 85), 'See?'),  # Arle: ほらね？
         (1016, 1094, (223, 114), 'Rawr-rawr!'),  # opponent: がうがうっ！
         (1098, 1270, (95, 85), 'What? You want to fight? Fine!', 'What? You want\nto fight? Fine!'),  # Arle: なに？やるっていうの。いいよ！
-        (1296, 1416, (223, 114), 'Rawr!'),  # opponent: がう～っ！
+        (1296, 1356, (223, 114), 'Rawr!'),  # opponent: がう～っ！
+        (1372, 1432, (223, 114), 'Rawr!'),  # opponent: がうっ。
+        (1392, 1452, (95, 85), 'Rawr!'),  # Arle: がうっ。
     ],
     20: [  # FUFUF_N XA8_c4
         (265, 350, (223, 115), 'Fufu... so you came.'),  # opponent: ふふふ。きたのね
@@ -151,7 +156,7 @@ SUBTITLES = {
     ],
     28: [  # INKYU_N XA4_c1
         (298, 368, (223, 115), 'Hi, honey.'),  # opponent: はーい、ハニー♥
-        (370, 460, (95, 117), 'Honey...'),  # Arle: ハニー…。
+        (370, 460, (223, 115), 'Honey...'),  # opponent: ハニー…。 (Incubus's low echo: pitch and spectrogram)
         (467, 576, (95, 117), 'Are you my third opponent?'),  # Arle: きみが三番手？
         (615, 803, (223, 115), "That's right. The one who charms every woman,", "That's right. The one\nwho charms every woman,"),  # opponent: そう。どんな女性でも虜にする、
         (828, 1033, (223, 115), 'the dream demon Incubus, is me.', 'the dream demon\nIncubus, is me.'),  # opponent: 夢魔・インキュバスとは私のことだ。
@@ -160,7 +165,7 @@ SUBTITLES = {
         (1416, 1498, (95, 117), 'Nope, not at all.'),  # Arle: いや、全然。
         (1500, 1672, (223, 115), "What? My good looks don't work on you?!", "What? My good looks\ndon't work on you?!"),  # opponent: なにっ？私の美形アタックが効かないというのか？
         (1674, 1836, (95, 117), 'Well, good looks like yours...'),  # Arle: だって、きみくらいの美形なら、
-        (1838, 2044, (95, 117), "I'm used to them from Satan and Schezo.", "I'm used to them\nfrom Satan and Schezo."),  # Arle: サタンやシェゾで見飽きてるもん。
+        (1838, 2044, (95, 117), "I'm sick of seeing them on Satan and Schezo.", "I'm sick of seeing them\non Satan and Schezo."),  # Arle: サタンやシェゾで見飽きてるもん。
         (2055, 2280, (223, 115), 'Tch... then be charmed by Puyo Puyo instead!', 'Tch... then be charmed\nby Puyo Puyo instead!'),  # opponent: くっ。それでは、ぷよぷよの虜になるがいい！
         (2285, 2345, (223, 115), 'Ouch!'),  # opponent: いてっ！
     ],
@@ -183,7 +188,7 @@ SUBTITLES = {
         (578, 751, (202, 100), "Let's battle, meow! Battle, meow!", "Let's battle, meow!\nBattle, meow!"),  # opponent: 勝負にゃあ
         (775, 883, (72, 102), 'S-sure, but with which of you?', 'S-sure,\nbut with which of you?'),  # Arle: いっいいけど。どっちと？
         (908, 1013, (202, 100), 'Me, meow! Me, meow!'),  # opponent: あたしだにゃん
-        (1023, 1090, (202, 100), 'Which one, meow?'),  # opponent: どっちだにゃん？
+        (1023, 1090, (72, 102), 'Which one, meow?'),  # Arle: どっちだにゃん？
         (1092, 1167, (202, 100), 'Nyan-nyan-nyan!'),  # opponent: (二匹で声揃えて)
     ],
     34: [  # KETSY_T XA4_c5
@@ -314,7 +319,7 @@ SUBTITLES = {
     ],
     58: [  # MUMMY_T XA5_c7
         (272, 470, (223, 114), 'Haaaaah!'),  # opponent: はーーああああーー！
-        (482, 773, (95, 117), "Aaah! Wow! Such power,\nand you're not even fighting!"),  # Arle: あああ！すごい 戦ってないのに なんて気なの。
+        (482, 773, (95, 117), "Aaah! Wow! Such energy,\nand you're not even fighting!"),  # Arle: あああ！すごい 戦ってないのに なんて気なの。
         (797, 962, (223, 114), 'This is only the beginning!'),  # opponent: こんなの まだまだ 序の口だわさ！
         (1007, 1101, (223, 114), 'Haaaah!'),  # opponent: はあぁぁぁぁ！
         (1103, 1205, (95, 117), 'Wow, wow, wow, wow!'),  # Arle: すごーい、すごい すごい、すごーい！
@@ -465,7 +470,7 @@ SUBTITLES = {
         (264, 412, (199, 115), '~Parara, parara, pararaa~'),  # opponent: パ～ララ、パララ パ～ララ～♪
         (426, 578, (95, 117), "You're always so cheerful.", "You're always\nso cheerful."),  # Arle: いつも陽気だなぁ キミは
         (590, 650, (199, 115), 'Pa?'),  # opponent: パ？
-        (760, 968, (199, 115), 'Mm-mm. Want to get cheerful too, customer?', 'Mm-mm. Want to get\ncheerful too, customer?'),  # opponent: ん～ん、お客さんも、一緒に陽気になりやすかい？
+        (760, 968, (199, 115), 'Hmmm~ Want to get cheerful too, customer?', 'Hmmm~ Want to get\ncheerful too, customer?'),  # opponent: ん～ん、お客さんも、一緒に陽気になりやすかい？
         (1004, 1064, (95, 117), 'How?'),  # Arle: どうやって？
         (1100, 1250, (199, 115), 'Like thiiis!'),  # opponent: そいつは、こうやってぇー！
         (1258, 1350, (95, 117), 'Ah, ah.'),  # Arle: あ、あ。
@@ -663,7 +668,7 @@ SUBTITLES = {
     ],
     120: [  # SUKE_N XA5_c1
         (268, 536, (223, 113), '~Fiiish, fi-fi-fi-fi, fishy-fiiish, gyo!~'),  # opponent: ふぃっしゅ～、ふぃふぃふぃふぃ、ふぃっしゅふぃ～っしゅ、ぎょっ♪
-        (559, 861, (95, 117), 'Hmm... Not pretty, no matter when I see him.', 'Hmm... Not pretty,\nno matter when I see him.'),  # Arle: う～ん。いつ見ても美しくないなぁ。
+        (559, 861, (95, 117), 'Hmm... Not beautiful, no matter when I see him.', 'Hmm... Not beautiful,\nno matter when I see him.'),  # Arle: う～ん。いつ見ても美しくないなぁ。
         (900, 1254, (223, 113), "What?! What about these legs\nisn't beautiful?!"),  # opponent: なんだと、うお？この脚の、ど～こが美しくないとっ。うおっ？
         (1256, 1674, (95, 117), "Oh, no, it's not the legs so much... I mean,\nin your case..."),  # Arle: あっ、いや、脚がどうのっていうより、その、つまりキミの場合は・・。
         (1676, 1736, (223, 113), 'Gyo! Gyo! Gyo-gyo-gyo-gyooh!'),  # opponent: ぎょっぎょっ！ぎょぎょぎょぎょぎょぎょお！
@@ -674,7 +679,7 @@ SUBTITLES = {
         (268, 449, (223, 114), 'Fish fish fish fish fish fish fish fish fish!', 'Fish fish fish fish fish\nfish fish fish fish!'),  # opponent: ふぃっしゅふぃっしゅ…ふぃっしゅ！
         (468, 528, (223, 114), 'Fiiish!'),  # opponent: ふぃーーっしゅっ！
         (549, 919, (95, 117), 'Whoa! Your dancing is even wilder\nand more passionate than before!'),  # Arle: おおっ！以前にもまして おどりが激しく、そして情熱的に。
-        (1009, 1081, (223, 114), 'Heh heh heh-heh!'),  # opponent: ふっふふーのふーんだ！
+        (1009, 1081, (223, 114), 'Heh heh heh, so there!'),  # opponent: ふっふふーのふーんだ！
         (1128, 1240, (223, 114), 'Ever since I lost to you last time,', 'Ever since I lost\nto you last time,'),  # opponent: 前回おまえに負けてからなぁ、
         (1284, 1601, (223, 114), "I've trained at dancing\nuntil I sweated blood!"),  # opponent: 俺は血のにじむようなダンスの特訓をし・た・の・だぁー！
         (1607, 1760, (223, 114), 'Fish fish fish fish...'),  # opponent: (moonwalk, PS1 voice only)
@@ -685,8 +690,10 @@ SUBTITLES = {
         (2800, 2922, (95, 117), 'Hey, come ooon~!'),  # Arle: ヘイ、カモ～ン
     ],
     124: [  # TRIO_N XAA_c2
-        (297, 652, (95, 117), 'Hey, no fair! Is three against one allowed?', 'Hey, no fair! Is three\nagainst one allowed?'),  # Arle: あっ、ずっる～い ３対１なんてありなの？
-        (775, 1040, (95, 117), "O-okay, okay. It's allowed."),  # Arle: わっわかりました ありでいいです。
+        (266, 402, (223, 113), 'Kii. Kaa. Pii.'),  # opponent: きい。かあ。ぴい。
+        (404, 652, (95, 117), 'Hey, no fair! Is three against one allowed?', 'Hey, no fair! Is three\nagainst one allowed?'),  # Arle: あっ、ずっる～い ３対１なんてありなの？
+        (674, 790, (223, 113), 'Kyaaah! Umyaaah! Kubyaaah!'),  # opponent: きゃあああ！うみゃあああ！くびゃあああ！
+        (792, 1040, (95, 117), "O-okay, okay. It's allowed."),  # Arle: わっわかりました ありでいいです。
     ],
     126: [  # TRIO_T XA2_c2
         (278, 474, (223, 113), 'Kii-kii, kaa-kaa, pii-pii...'),  # opponent: きぃきぃ、かぁかぁぴぃぴぃ・・・
