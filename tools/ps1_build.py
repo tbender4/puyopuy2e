@@ -50,7 +50,8 @@ ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
                                    (24, lambda p, t: ps1_screens.tutorial_here(p, t, 0, ((56, 16),)), None),
                                    (26, lambda p, t: ps1_screens.tutorial_here(p, t, 2, ((24, 40), (88, 24))), None),
                                    (28, ps1_screens.tutorial_allclear, None)),
-                   'GM/GAME.DAT': ((0, ps1_screens.PAUSE, None),)}
+                   'GM/GAME.DAT': ((0, ps1_screens.PAUSE, None),),
+                   'OP/END.DAT': ((0, ps1_screens.end_bad_top, None), (2, ps1_screens.end_bad_tower, None))}
 ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa)),     # Nomi portraits: tower,
                                    (8, lambda d: ps1_screens.here(d, 9, 7, 0xc)),     # Tsuu select palette
                                    (9, ps1_screens.start), (22, ps1_screens.rule_select),
@@ -155,8 +156,11 @@ def build(src_bin):
         screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
         screens['GM/ALLFACE.DAT'] = ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
-        screens['SHOW/SHOW.FLD'] = ps1_credits.apply(
-            ps1_screens.show_skit_art(ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)))
+        fld = ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)
+        show_ents = ps1_screens.show_unpack(fld)
+        ps1_credits.apply_ents(show_ents)
+        ps1_screens.show_skit_art(show_ents)
+        screens['SHOW/SHOW.FLD'] = ps1_screens.show_pack(show_ents, len(fld))
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
     sf = apply_credits(exe, sfont, at)

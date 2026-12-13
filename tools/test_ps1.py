@@ -95,11 +95,9 @@ with open(src, 'rb') as f:
             opat, otbl = ps1_lz.entry(old, k), ps1_lz.entry(old, k + 1)
             checks.append(('%s %d' % (name, k), opat, otbl, ps1_lz.entry(repl[name], k), ps1_lz.entry(repl[name], k + 1),
                            lines(opat, otbl) if callable(lines) else lines, outline))
-    ofld0 = ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)
-    nfld0 = repl['SHOW/SHOW.FLD']
+    oents0, nents0 = ps1_screens.show_unpack(ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)), ps1_screens.show_unpack(repl['SHOW/SHOW.FLD'])
     e0, f0 = ps1_credits.ENDINGS[0]
-    o0, s0 = struct.unpack_from('<2I', ofld0, e0 * 8)
-    oarc0, narc0 = ofld0[o0:o0 + s0], nfld0[o0:o0 + s0]
+    oarc0, narc0 = oents0[e0], nents0[e0]
     for i, page in enumerate(ps1_credits.PAGES):
         k = f0 + 2 * i
         opat, otbl = ps1_lz.entry(oarc0, k), ps1_lz.entry(oarc0, k + 1)
@@ -195,26 +193,41 @@ naf = repl['GM/ALLFACE.DAT']
 assert len(oaf) == len(naf) and [k for k in range(38) if oaf[k * 2240:(k + 1) * 2240] != naf[k * 2240:(k + 1) * 2240]] == [3]
 print('PASS archive sprites: only the records with Japanese text replaced')
 
-# 6. SHOW/SHOW.FLD: only Nomi's signs (69, 71) and Cockadoodle's captions (8, 9) change
+# 6. SHOW/SHOW.FLD: skit signs/captions/SFX + 5 staff rolls replaced, zero VRAM overlap
 with open(src, 'rb') as f:
     ofld = ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)
 nfld = repl['SHOW/SHOW.FLD']
 assert len(ofld) == len(nfld)
-changed_ents = {i for i in range(158) for o, s in [struct.unpack_from('<2I', ofld, i * 8)]
-                if ofld[o:o + s] != nfld[o:o + s]}
-assert changed_ents == {8, 9, 69, 71, 149, 151, 153, 155, 157}, changed_ents
-for entry, want in ((9, {30, 31}), (69, {15, 16}), (71, {14, 15, 16, 17})):
-    o, s = struct.unpack_from('<2I', ofld, entry * 8)
-    od, nd = ofld[o:o + s], nfld[o:o + s]
-    _, recs = ps1_screens.show_sprites(od)
-    assert recs == ps1_screens.show_sprites(nd)[1]
-    assert {k for k, (_, w, h, off) in recs.items() if od[off:off + w * h // 2] != nd[off:off + w * h // 2]} == want
+oents, nents = ps1_screens.show_unpack(ofld), ps1_screens.show_unpack(nfld)
+changed_ents = {i for i in range(158) if oents[i] != nents[i]}
+assert changed_ents == {8, 9, 15, 42, 43, 46, 47, 61, 69, 71, 73, 91, 107, 143, 149, 151, 153, 155, 157}, changed_ents
+show_expected = {9: {30, 31}, 15: {10}, 43: {55, 56, 57, 58}, 47: {36}, 61: {24}, 69: {15, 16},
+                 71: {14, 15, 16, 17}, 73: {33, 34}, 91: {49, 50}, 107: {52, 53}, 143: {25}}
+for entry, want in show_expected.items():
+    od, nd = oents[entry], nents[entry]
+    _, orecs = ps1_screens.show_sprites(od)
+    _, nrecs = ps1_screens.show_sprites(nd)
+    assert set(orecs) == set(nrecs), entry
+    changed = {k for k in orecs if ps1_screens.spr_get(od, orecs[k][1:]) != ps1_screens.spr_get(nd, nrecs[k][1:])}
+    assert changed == want, (entry, changed)
+    # Check VRAM bounds and non-overlap on every texture page of the updated sprite set
+    nc = struct.unpack_from('<I', nd, 4)[0]
+    p, end, pages = 8 + 2 * nc, len(nd), {}
+    while p + 20 <= end:
+        idx, _, w, h, uv, tp, off = struct.unpack_from('<I4HII', nd, p)
+        if off < p + 20 or off + w * h // 2 > len(nd):
+            break
+        u, v = uv & 0xff, uv >> 8
+        assert u >= 4 and u % 4 == 0 and u + w <= 256 and v + h <= 256, (entry, idx, u, v, w, h)
+        boxes = pages.setdefault(tp, [])
+        assert not any(u < bu + bw and u + w > bu and v < bv + bh and v + h > bv for bu, bv, bw, bh in boxes), (entry, idx, 'VRAM overlap')
+        boxes.append((u, v, w, h))
+        end, p = min(end, off), p + 20
 ref_roll = [ps1_lz.entry(narc0, k) for k in range(f0, f0 + 10)]
 for entry, first in ps1_credits.ENDINGS:
-    o, s = struct.unpack_from('<2I', ofld, entry * 8)
-    oarc, narc = ofld[o:o + s], nfld[o:o + s]
+    oarc, narc = oents[entry], nents[entry]
     n_sub = struct.unpack_from('<I', oarc)[0]
     changed_sub = {k for k in range(n_sub) if ps1_lz.entry(oarc, k) != ps1_lz.entry(narc, k)}
     assert changed_sub == set(range(first, first + 10)), (entry, changed_sub)
     assert [ps1_lz.entry(narc, k) for k in range(first, first + 10)] == ref_roll, entry
-print('PASS SHOW/SHOW.FLD: Nomi signs, Cockadoodle captions, and 5 staff rolls replaced')
+print('PASS SHOW/SHOW.FLD: all skit signs/captions/SFX and 5 staff rolls verified (zero VRAM overlap)')

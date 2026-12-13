@@ -772,8 +772,27 @@ def nomi_chr(spr):
 
 
 # SHOW/SHOW.FLD: LE (offset, size) table (same 158 entries as Saturn PUYOSHOW.FLD); skit sprite sets are
-# uncompressed: u32 1, u32 colour count, BGR555 palette, 20-byte records (idx, pal, w, h, vram, 0, off), 4bpp pixels
+# uncompressed: u32 1, u32 colour count, BGR555 palette, 20-byte records (idx, pal, w, h, uv, tpage, off), 4bpp pixels
+SHOW_ENTRIES = 158
 SHOW_CAPTION_X = (8, bytes.fromhex('03a0cf0100010000'), bytes.fromhex('03a0cf01f0000000'))
+SHOW_ROCK_SPAWN = bytes.fromhex('0315cb01a6009e00')
+
+
+def show_unpack(fld):
+    return [fld[o:o + s] for o, s in (struct.unpack_from('<2I', fld, i * 8) for i in range(SHOW_ENTRIES))]
+
+
+def show_pack(ents, total_size):
+    """pack 158 SHOW.FLD entries on 0x800 sector boundaries within total_size"""
+    assert len(ents) == SHOW_ENTRIES
+    hdr = bytearray(0x800)
+    out = bytearray(0x800)
+    for i, e in enumerate(ents):
+        struct.pack_into('<2I', hdr, i * 8, len(out), len(e))
+        out += e + bytes(-len(e) % 0x800)
+    assert len(out) <= total_size, 'SHOW.FLD grows by %d bytes' % (len(out) - total_size)
+    out[:0x800] = hdr
+    return bytes(out + bytes(total_size - len(out)))
 
 
 def show_sprites(d):
@@ -789,31 +808,87 @@ def show_sprites(d):
     return pal, recs
 
 
-def show_skit_art(fld):
-    """SHOW/SHOW.FLD with Nomi's signs (69, 71) and Cockadoodle's captions (8, 9) in English, as on Saturn"""
-    out = bytearray(fld)
+def show_sprites_update(d, edits):
+    """update sprite images {idx: img} in a SHOW.FLD sprite set; resized sprites move to free VRAM on their tpage"""
+    n_col = struct.unpack_from('<I', d, 4)[0]
+    p, end, recs = 8 + 2 * n_col, len(d), []
+    while p + 20 <= end:
+        idx, pb, w, h, uv, tp, off = struct.unpack_from('<I4HII', d, p)
+        if off < p + 20 or off + w * h // 2 > len(d):
+            break
+        recs.append([idx, pb, w, h, uv & 0xff, uv >> 8, tp, off])
+        end, p = min(end, off), p + 20
+    used = {}                                               # tpage -> [(u, v, w, h)]
+    for idx, _, w, h, u, v, tp, _ in recs:
+        if idx not in edits or (len(edits[idx][0]), len(edits[idx])) == (w, h):
+            used.setdefault(tp, []).append((u, v, w, h))
+    for r in recs:
+        idx, _, w, h, u, v, tp, _ = r
+        if idx in edits and (len(edits[idx][0]), len(edits[idx])) != (w, h):
+            W, H = len(edits[idx][0]), len(edits[idx])
+            assert W % 2 == 0 and W <= 252 and H <= 255
+            boxes = used.setdefault(tp, [])
+            spot = next(((cu, cv) for cv in range(1, 257 - H, 2) for cu in range(4, 257 - W, 4)
+                         if not any(cu < bu + bw and cu + W > bu and cv < bv + bh and cv + H > bv
+                                    for bu, bv, bw, bh in boxes)), None)
+            assert spot is not None, 'no free VRAM on tpage %d for sprite %d (%dx%d)' % (tp, idx, W, H)
+            r[2], r[3], r[4], r[5] = W, H, spot[0], spot[1]
+            boxes.append((spot[0], spot[1], W, H))
+    pix_at = 8 + 2 * n_col + 20 * len(recs)
+    hdr, pix = bytearray(d[:8 + 2 * n_col]), bytearray()
+    for idx, pb, w, h, u, v, tp, old_off in recs:
+        off = pix_at + len(pix)
+        hdr += struct.pack('<I4HII', idx, pb, w, h, (v << 8) | u, tp, off)
+        if idx in edits:
+            img = edits[idx]
+            pix += bytes(img[y][x] | img[y][x + 1] << 4 for y in range(h) for x in range(0, w, 2))
+        else:
+            pix += d[old_off:old_off + w * h // 2]
+    return bytes(hdr + pix)
+
+
+def show_skit_art(ents):
+    """apply all English SHOW.FLD skit signs, captions, and SFX in-place on unpacked ents list"""
     for entry, signs in saturn_cutscenes.SIGNS.items():
-        off, sz = struct.unpack_from('<2I', out, entry * 8)
-        d = bytearray(out[off:off + sz])
-        pal, recs = show_sprites(d)
-        for k, lines in signs.items():
-            pb, w, h, o = recs[k]
-            spr_put(d, (w, h, o), saturn_cutscenes._sign(spr_get(d, (w, h, o)), lines, pal[pb:pb + 16]))
-        out[off:off + sz] = d
+        pal, recs = show_sprites(ents[entry])
+        ents[entry] = show_sprites_update(ents[entry], {
+            k: saturn_cutscenes._sign(spr_get(ents[entry], recs[k][1:]), lines, pal[recs[k][0]:recs[k][0] + 16])
+            for k, lines in signs.items()})
     for entry, caps in saturn_cutscenes.CAPTIONS.items():
-        off, sz = struct.unpack_from('<2I', out, entry * 8)
-        d = bytearray(out[off:off + sz])
-        _, recs = show_sprites(d)
-        for k, text in caps.items():
-            _, w, h, o = recs[k]
-            spr_put(d, (w, h, o), saturn_cutscenes._caption(w, h, text, 7, 8, saturn_cutscenes.CAPTION_CENTRE[k]))
-        out[off:off + sz] = d
+        _, recs = show_sprites(ents[entry])
+        ents[entry] = show_sprites_update(ents[entry], {
+            k: saturn_cutscenes._caption(recs[k][1], recs[k][2], text, 7, 8, saturn_cutscenes.CAPTION_CENTRE[k])
+            for k, text in caps.items()})
     for entry, old, new in (saturn_cutscenes.CAPTION_HOLD, SHOW_CAPTION_X):
-        off, sz = struct.unpack_from('<2I', out, entry * 8)
-        s = bytes(out[off:off + sz])
-        assert s.count(old) == 1, (entry, old.hex())
-        out[off:off + sz] = s.replace(old, new)
-    return bytes(out)
+        assert ents[entry].count(old) == 1, (entry, old.hex())
+        ents[entry] = ents[entry].replace(old, new)
+    # Schezo (107): PERVERT / TERRIBLE above the kept kana
+    _, recs = show_sprites(ents[saturn_cutscenes.SCHEZO])
+    ents[saturn_cutscenes.SCHEZO] = show_sprites_update(ents[saturn_cutscenes.SCHEZO], {
+        k: saturn_cutscenes.schezo_img(spr_get(ents[saturn_cutscenes.SCHEZO], recs[k][1:]), word)
+        for k, word in saturn_cutscenes.SCHEZO_SIGNS.items()})
+    # Draco (15), Nasu Grave (61), Lycanthrope (73), Rulue (91)
+    for entry, signs in saturn_cutscenes.SIGN_WORDS.items():
+        _, recs = show_sprites(ents[entry])
+        ents[entry] = show_sprites_update(ents[entry], {
+            k: saturn_cutscenes.sign_word_img(spr_get(ents[entry], recs[k][1:]), *args)
+            for k, args in signs.items()})
+    # Masked Satan (42/43)
+    _, recs = show_sprites(ents[43])
+    kana = {k: spr_get(ents[43], recs[k][1:]) for k in saturn_cutscenes.MASKED_KANA}
+    ents[43] = show_sprites_update(ents[43], saturn_cutscenes.masked_imgs(kana))
+    for move in saturn_cutscenes.MASKED_MOVES:
+        assert ents[42].count(move) == 1
+        ents[42] = ents[42].replace(move, saturn_cutscenes.MASKED_CORNER + move[5:])
+    # Mini Zombie (46/47)
+    _, recs = show_sprites(ents[47])
+    ents[47] = show_sprites_update(ents[47], {36: saturn_cutscenes.rock_img(spr_get(ents[47], recs[36][1:]))})
+    assert ents[46].count(SHOW_ROCK_SPAWN) == 1
+    ents[46] = ents[46].replace(
+        SHOW_ROCK_SPAWN, SHOW_ROCK_SPAWN[:4] + bytes([0xa6 - saturn_cutscenes.ROCK_GROW, 0]) + SHOW_ROCK_SPAWN[6:])
+    # Zombie (143)
+    _, recs = show_sprites(ents[143])
+    ents[143] = show_sprites_update(ents[143], {25: saturn_cutscenes.zombie_img(spr_get(ents[143], recs[25][1:]))})
 
 
 # OP/DEMO.DAT entry 19 (title logo): replace groups 0-1 (ぷ, よ) with arcade logo_puyo.png (Pu, yo) and blank
@@ -848,6 +923,54 @@ def title_logo(spr):
         at += 32
     assert at <= 0x0df4, 'title_logo overflow: 0x%x' % at
     return bytes(d)
+
+
+def _end_title(img, text, cx, y0, scale, fill, shade, edge):
+    m = saturn_cutscenes._text_mask(text, 1)
+    x0 = cx - len(m[0]) * scale // 2
+    layer = [[0] * len(img[0]) for _ in img]
+    for y, row in enumerate(m):
+        for x, v in enumerate(row):
+            if v:
+                c = shade if y >= 9 else fill
+                for dy in range(scale):
+                    layer[y0 + y * scale + dy][x0 + x * scale:x0 + (x + 1) * scale] = [c] * scale
+    out = labels.ring(layer, edge, {fill, shade})
+    if scale >= 2:
+        out = labels.ring(out, edge, {fill, shade, edge})
+    for y, row in enumerate(out):
+        for x, v in enumerate(row):
+            if v:
+                img[y][x] = v
+
+
+def end_bad_top(pat, tbl):
+    """OP/END.DAT 0/1 (Normal bad end): てっぺん / ぺっ / おしまい -> THE TOP / PTOO! / THE END"""
+    old = map_img(pat, tbl, 0)
+    new = [r[:] for r in old]
+    for x0, x1, y0, y1 in ((148, 224, 12, 42), (192, 295, 136, 182), (200, 295, 128, 136),
+                           (214, 295, 114, 128), (110, 215, 182, 218)):
+        for y in range(y0, y1):
+            new[y][x0:x1] = [0] * (x1 - x0)
+    _end_title(new, 'THE TOP', 190, 20, 1, 13, 13, 1)
+    _end_title(new, 'PTOO!', 250, 138, 2, 13, 13, 1)
+    _end_title(new, 'THE END', 164, 192, 1, 8, 4, 1)
+    return [changed_cells(old, new)]
+
+
+def end_bad_tower(pat, tbl):
+    """OP/END.DAT 2/3 (Normal bad end): めざせ頂上サタン様 -> TO THE TOP / LORD SATAN!"""
+    old = map_img(pat, tbl, 0)
+    new = [r[:] for r in old]
+    for y in range(131):
+        for x in range(320):
+            if new[y][x] in (13, 14) or (
+                new[y][x] == 1 and not any(0 <= y + dy < 224 and 0 <= x + dx < 320 and old[y + dy][x + dx] in (2, 3, 4)
+                                           for dy in range(-2, 3) for dx in range(-2, 3))):
+                new[y][x] = 7
+    _end_title(new, 'TO THE TOP', 160, 26, 2, 14, 13, 1)
+    _end_title(new, 'LORD SATAN!', 160, 72, 2, 14, 13, 1)
+    return [changed_cells(old, new)]
 
 
 def title_stamp(spr):

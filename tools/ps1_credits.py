@@ -90,11 +90,9 @@ def page_lines(page, h):
     return [(0, 16 * r, '', 320) for r in range(h)] + [(x, 16 * r, text, 0) for r, x, text in page]
 
 
-def apply(fld):
-    """redraw the five-page staff roll in all five SHOW/SHOW.FLD endings (same-size in place)"""
-    out = bytearray(fld)
-    off0, sz0 = struct.unpack_from('<2I', out, ENDINGS[0][0] * 8)
-    arc0 = bytes(out[off0:off0 + sz0])
+def apply_ents(ents):
+    """redraw the five-page staff roll in all five SHOW/SHOW.FLD ending entries (in-place on ents list)"""
+    arc0 = ents[ENDINGS[0][0]]
     built = []
     for i, page in enumerate(PAGES):
         k = ENDINGS[0][1] + 2 * i
@@ -103,11 +101,7 @@ def apply(fld):
         pat, tbl = ps1_screens.apply(pat, tbl, [page_lines(page, h)], 1, whole_outline=False)
         built.extend((ps1_lz.compress(pat), ps1_lz.compress(tbl)))
     for entry, first in ENDINGS:
-        off, sz = struct.unpack_from('<2I', out, entry * 8)
-        arc = bytes(out[off:off + sz])
+        arc = ents[entry]
         parts = [arc[e[0]:e[0] + e[1]] if e else None for e in ps1_lz.entries(arc)]
         parts[first:first + len(built)] = built
-        packed = ps1_lz.build(parts)
-        assert len(packed) <= sz, 'SHOW.FLD %d grows by %d bytes' % (entry, len(packed) - sz)
-        out[off:off + sz] = packed + bytes(sz - len(packed))
-    return bytes(out)
+        ents[entry] = ps1_lz.build(parts)

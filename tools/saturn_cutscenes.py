@@ -299,34 +299,39 @@ def _spleen(img, text, x0, y0, fill, edge):
     _draw_cols(img, md_credits.text_columns(text), x0, y0, fill, edge)
 
 
-def apply_schezo(ents, style=None):
+def schezo_img(old, word, style=None, with_note=False):
     """keep the kana (the swap is the joke); b: PERVERT / TERRIBLE small above them, a: a TL
     note at the bottom right instead, c: both. The canvas grows symmetrically so the kana stay put."""
+    style = style or SCHEZO_STYLE
+    h, w = len(old), len(old[0])
+    top = 12 if style in 'bc' else 0            # room for one Spleen capital line + edge
+    half_h, half_w = h // 2 + top, 40
+    if with_note:
+        half_h, half_w = NOTE_BOTTOM + 2, NOTE_DX + 2
+    W, H = 2 * half_w, 2 * half_h
+    W += -W % 8
+    img = [[0] * W for _ in range(H)]
+    ox, oy = W // 2 - w // 2, H // 2 - h // 2
+    for y in range(h):
+        img[oy + y][ox:ox + w] = old[y]
+    if style in 'bc':
+        cols = len(md_credits.text_columns(word))
+        _spleen(img, word, W // 2 - cols // 2, oy - 13, 12, 1)        # the kana's yellow, black edge
+    if with_note:
+        for n, line in enumerate(SCHEZO_NOTE):
+            cols = len(md_credits.text_columns(line))
+            _spleen(img, line, W // 2 + NOTE_DX - cols - 1, H // 2 + NOTE_BOTTOM - 13 * (3 - n) - 2, 15, 1)
+    return img
+
+
+def apply_schezo(ents, style=None):
     style = style or SCHEZO_STYLE
     b = ents[SCHEZO]
     table, pixels = ga.sprites_parse(b)
     for k, word in SCHEZO_SIGNS.items():
         _, w, h, addr = table[k]
-        old = _sprite_get(pixels, addr, w, h)
-        top = 12 if style in 'bc' else 0        # room for one Spleen capital line + edge
-        half_h, half_w = h // 2 + top, 40
-        note = style in 'ac' and k == 52       # the first sign shows once (the flipped one three times); one canvas fits the slot
-        if note:
-            half_h, half_w = NOTE_BOTTOM + 2, NOTE_DX + 2
-        W, H = 2 * half_w, 2 * half_h
-        W += -W % 8
-        img = [[0] * W for _ in range(H)]
-        ox, oy = W // 2 - w // 2, H // 2 - h // 2
-        for y in range(h):
-            img[oy + y][ox:ox + w] = old[y]
-        if style in 'bc':
-            cols = len(md_credits.text_columns(word))
-            _spleen(img, word, W // 2 - cols // 2, oy - 13, 12, 1)    # the kana's yellow, black edge
-        if note:
-            for n, line in enumerate(SCHEZO_NOTE):
-                cols = len(md_credits.text_columns(line))
-                _spleen(img, line, W // 2 + NOTE_DX - cols - 1, H // 2 + NOTE_BOTTOM - 13 * (3 - n) - 2, 15, 1)
-        b = ga.sprites_resize(b, pixels, k, W, H, _sprite_bytes(img))
+        img = schezo_img(_sprite_get(pixels, addr, w, h), word, style, with_note=style in 'ac' and k == 52)
+        b = ga.sprites_resize(b, pixels, k, len(img[0]), len(img), _sprite_bytes(img))
     ents[SCHEZO] = ga.sprites_pack(b, pixels)
     assert len(ents[SCHEZO]) <= SLOT
 
@@ -359,36 +364,41 @@ def _word_size(word, small):
     return len(cols), max(ink) - min(ink) + 1
 
 
+def sign_word_img(old, word, fill, where, small, dx):
+    h, w = len(old), len(old[0])
+    rows = [y for y in range(h) if any(old[y])]
+    ink = [x for x in range(w) if any(old[y][x] for y in range(h))]
+    cols, tall = _word_size(word, small)
+    if where == 'above':
+        grow_w = -(-max(0, cols + 4 - w) // 8) * 8               # both sides by a multiple of 4: the centre stays
+        grow_h = max(0, tall + 2 + SIGN_GAP - rows[0])
+        W, H, ox, oy = w + grow_w, h + grow_h, grow_w // 2, grow_h
+        x0, y0 = W // 2 - cols // 2 + dx, rows[0] + grow_h - SIGN_GAP - tall - 1
+    elif where == 'below':
+        x0 = (ink[0] + ink[-1] + 1) // 2 - cols // 2 + dx
+        W = w + -(-max(0, x0 + cols + 1 - w) // 8) * 8           # wider to the right only
+        x0 = max(1, x0)
+        H, ox, oy = max(h, rows[-1] + SIGN_GAP + tall + 3), 0, 0
+        y0 = rows[-1] + SIGN_GAP + 2
+    else:
+        W, H, ox, oy = w, h, 0, 0
+        x0, y0 = where
+        y0 += 2                                                 # (x, y): the top of an 8x16 cell
+    img = [[0] * W for _ in range(H)]
+    for y in range(h):
+        img[oy + y][ox:ox + w] = old[y]
+    _word(img, word, x0, y0, fill, small)
+    return img
+
+
 def apply_sign_words(ents):
     for entry, signs in SIGN_WORDS.items():
         b = ents[entry]
         table, pixels = ga.sprites_parse(b)
         for k, (word, fill, where, small, dx) in signs.items():
             _, w, h, addr = table[k]
-            old = _sprite_get(pixels, addr, w, h)
-            rows = [y for y in range(h) if any(old[y])]
-            ink = [x for x in range(w) if any(old[y][x] for y in range(h))]
-            cols, tall = _word_size(word, small)
-            if where == 'above':
-                grow_w = -(-max(0, cols + 4 - w) // 8) * 8               # both sides by a multiple of 4: the centre stays
-                grow_h = max(0, tall + 2 + SIGN_GAP - rows[0])
-                W, H, ox, oy = w + grow_w, h + grow_h, grow_w // 2, grow_h
-                x0, y0 = W // 2 - cols // 2 + dx, rows[0] + grow_h - SIGN_GAP - tall - 1
-            elif where == 'below':
-                x0 = (ink[0] + ink[-1] + 1) // 2 - cols // 2 + dx
-                W = w + -(-max(0, x0 + cols + 1 - w) // 8) * 8           # wider to the right only
-                x0 = max(1, x0)
-                H, ox, oy = max(h, rows[-1] + SIGN_GAP + tall + 3), 0, 0
-                y0 = rows[-1] + SIGN_GAP + 2
-            else:
-                W, H, ox, oy = w, h, 0, 0
-                x0, y0 = where
-                y0 += 2                                                 # (x, y): the top of an 8x16 cell
-            img = [[0] * W for _ in range(H)]
-            for y in range(h):
-                img[oy + y][ox:ox + w] = old[y]
-            _word(img, word, x0, y0, fill, small)
-            b = ga.sprites_resize(b, pixels, k, W, H, _sprite_bytes(img))
+            img = sign_word_img(_sprite_get(pixels, addr, w, h), word, fill, where, small, dx)
+            b = ga.sprites_resize(b, pixels, k, len(img[0]), len(img), _sprite_bytes(img))
         ents[entry] = ga.sprites_pack(b, pixels)
         assert len(ents[entry]) <= SLOT, 'PUYOSHOW %d: %d bytes' % (entry, len(ents[entry]))
     _apply_masked(ents)
@@ -403,27 +413,30 @@ ROCK_GROW = 16
 ROCK_SPAWN = bytes.fromhex('0315c801a6009e00')
 
 
-def _apply_rock(ents):
-    b = ents[47]
-    table, pixels = ga.sprites_parse(b)
-    _, w, h, addr = table[36]
-    old = _sprite_get(pixels, addr, w, h)
-    W = w + ROCK_GROW
+def rock_img(old):
     img = [[0] * ROCK_GROW + row for row in old]
     left, right, top, bottom = ROCK_GROW - 13, ROCK_GROW + 15, 2, 15        # the old box: x 0-15, y 3-15; 1 row taller
     for y in range(top, bottom + 1):
         for x in range(left, right + 1):
             edge = min(x - left, right - x, y - top, bottom - y)
-            img[y][x] = 1 if edge == 0 else 3 if edge == 1 else 15             # black outline, grey border, white
-    for y in (14, 15):                                                       # where the pointer leaves the box
+            img[y][x] = 1 if edge == 0 else 3 if edge == 1 else 15          # black outline, grey border, white
+    for y in (14, 15):                                                      # where the pointer leaves the box
         img[y][ROCK_GROW + 8:ROCK_GROW + 16] = old[y][8:16]
     cols = _small_text('ROCK', 1)
     x0 = (left + right + 1) // 2 - len(cols) // 2
     for x, col in enumerate(cols):
         for y, v in enumerate(col):
             if v:
-                img[top + 3 + y - 1][x0 + x] = 1                             # 1 px from the border, above and below
-    b = ga.sprites_resize(b, pixels, 36, W, h, _sprite_bytes(img))
+                img[top + 3 + y - 1][x0 + x] = 1                            # 1 px from the border, above and below
+    return img
+
+
+def _apply_rock(ents):
+    b = ents[47]
+    table, pixels = ga.sprites_parse(b)
+    _, w, h, addr = table[36]
+    img = rock_img(_sprite_get(pixels, addr, w, h))
+    b = ga.sprites_resize(b, pixels, 36, len(img[0]), h, _sprite_bytes(img))
     ents[47] = ga.sprites_pack(b, pixels)
     assert len(ents[47]) <= SLOT
     assert ents[46].count(ROCK_SPAWN) == 1
@@ -438,20 +451,27 @@ MASKED_MOVES = (b'\x0c\xc0\xff\xc0\xff\x09\x37', b'\x0c\xc0\xff\xe0\xff\x09\x38'
 MASKED_CORNER = b'\x0c\xa0\xff\xc0\xff'     # move (-96, -64): the block's top-left (where ク already goes)
 
 
-def _apply_masked(ents):
-    b = ents[43]
-    table, pixels = ga.sprites_parse(b)
-    kana = {k: _sprite_get(pixels, table[k][3], 32, 32) for k in MASKED_KANA}
+def masked_imgs(kana):
     ink = [x + bx for k, (_, (bx, _)) in MASKED_KANA.items() for x in range(32) if any(r[x] for r in kana[k])]
     low = max(y + by for k, (_, (_, by)) in MASKED_KANA.items() for y in range(32) if any(kana[k][y]))
     x0 = (min(ink) + max(ink) + 1) // 2 - len(md_credits.text_columns('MASKED')) // 2    # MASKED centred on the kana
     W, H = 64, low + 14
+    out = {}
     for k, (word, (bx, by)) in MASKED_KANA.items():
         img = [[0] * W for _ in range(H)]
         for y in range(32):
             img[by + y][bx:bx + 32] = kana[k][y]
         _spleen(img, word, x0, low, 11, 1)
-        b = ga.sprites_resize(b, pixels, k, W, H, _sprite_bytes(img))
+        out[k] = img
+    return out
+
+
+def _apply_masked(ents):
+    b = ents[43]
+    table, pixels = ga.sprites_parse(b)
+    kana = {k: _sprite_get(pixels, table[k][3], 32, 32) for k in MASKED_KANA}
+    for k, img in masked_imgs(kana).items():
+        b = ga.sprites_resize(b, pixels, k, len(img[0]), len(img), _sprite_bytes(img))
     ents[43] = ga.sprites_pack(b, pixels)
     assert len(ents[43]) <= SLOT, 'PUYOSHOW 43: %d bytes' % len(ents[43])
     for move in MASKED_MOVES:
@@ -465,11 +485,9 @@ def _apply_masked(ents):
 ZOMBIE_X, ZOMBIE_Y, ZOMBIE_TIP = 92, 40, 102
 
 
-def _apply_zombie(ents):
-    b = ents[143]
-    table, pixels = ga.sprites_parse(b)
-    _, w, h, addr = table[25]
-    img = _sprite_get(pixels, addr, w, h)
+def zombie_img(img):
+    h, w = len(img), len(img[0])
+    img = [row[:] for row in img]
     box = [(x, y) for y in range(h) for x in range(ZOMBIE_X if y < ZOMBIE_Y else ZOMBIE_TIP, w) if img[y][x]]
     x_lo, x_hi = min(x for x, _ in box), max(x for x, _ in box)
     y_lo, y_hi = min(y for _, y in box), max(y for _, y in box)
@@ -481,7 +499,14 @@ def _apply_zombie(ents):
         cols, _ = _word_size(line, True)
         x0 = min((x_lo + x_hi + 1) // 2 - cols // 2, w - cols - 1)
         _word(img, line, x0, y0 + 14 * n, 15, True)
-    _sprite_put(pixels, addr, img)
+    return img
+
+
+def _apply_zombie(ents):
+    b = ents[143]
+    table, pixels = ga.sprites_parse(b)
+    _, w, h, addr = table[25]
+    _sprite_put(pixels, addr, zombie_img(_sprite_get(pixels, addr, w, h)))
     ents[143] = ga.sprites_pack(b, pixels)
     assert len(ents[143]) <= SLOT
 
