@@ -14,7 +14,7 @@ class BlockPIL:
 sys.meta_path.insert(0, BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_screens
+import font, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_screens
 from saturn_iso import SECTOR_RAW
 
 src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'ps1', 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin')
@@ -108,6 +108,8 @@ with open(src, 'rb') as f:
                        [ps1_credits.page_lines(page, h)], 1))
 for name, opat, otbl, pat, tbl, screens, outline in checks:
     outlines = outline if isinstance(outline, list) else [outline] * len(screens)
+    whole = not name.startswith('SHOW.FLD') and not any(oo and isinstance(t, str) and yy % 16
+                                                        for ls, oo in zip(screens, outlines) for _, yy, t, _ in ls)
     height = 16 * ((struct.unpack_from('<I', pat)[0] + 14) // 15)
     for (off, w, h), lines, outline in zip(ps1_screens.maps(tbl), screens, outlines):
         cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
@@ -117,16 +119,25 @@ for name, opat, otbl, pat, tbl, screens, outline in checks:
         assert all(cells[i] == ocells[i] if ocells[i] & 0xff == 0xff else win(pat, cells[i], x, y) == win(opat, ocells[i], x, y)
                    for i in range(w * h) if divmod(i, w) not in cleared for y in range(16) for x in range(16)), (name, 'art moved wrong')
         px = lambda x, y: win(pat, cells[y // 16 * w + x // 16], x % 16, y % 16)
-        for x, y, text, _ in lines:
+        for x, y, text, line_w in lines:
             if not isinstance(text, str):
                 assert all(px(x + i, y + j) == v for j, row in enumerate(text) for i, v in enumerate(row)), name
                 continue
-            img = ps1_screens.text_img(text.replace('○', ' '), outline)
+            clean = text.replace('○', ' ')
+            img = ps1_screens.text_img(ps1_screens._line_text(x, clean, line_w, w, outline, whole), outline) if outline and whole else ps1_screens._strip_img(clean, outline)
             for k, ch in enumerate(text):
                 if '○' not in text[k - 1:k + 1]:
                     assert all(px(x + 8 * k + i, y + j) == img[j][8 * k + i] for j in range(16) for i in range(8)), \
                         (name, text, k)
     print('PASS %s: every line shows its text, the art is kept' % name)
+
+for code in range(0x20, 0x7f):
+    ch = chr(code)
+    raw, out = font.line_img(ch), ps1_screens.text_img(ch + ' ', 1)
+    assert sum(v == 15 for r in raw for v in r) == sum(v == 15 for r in out for v in r), ('ink clipped', ch)
+    assert all(x > 0 and r[x - 1] and x + 1 < len(r) and r[x + 1] for r in out for x, v in enumerate(r) if v == 15), \
+        ('outline clipped', ch)
+print('PASS text_img: all 95 printable ASCII glyphs keep full ink and left/right outlines')
 
 # 4. OPT sprites: records keep their place and size, the AAA item keeps both hearts, the text is drawn
 with open(src, 'rb') as f:
@@ -136,12 +147,13 @@ for old, new in ((ohut, hut), (oop, op)):
     assert ps1_screens.spr_records(old) == ps1_screens.spr_records(new) and len(old) == len(new), 'sprite records moved'
 rec = ps1_screens.spr_records(op)
 a, b = ps1_screens.spr_get(oop, rec[4]), ps1_screens.spr_get(op, rec[4])
-end = 16 + 8 * len(ps1_screens.AAA_ITEM)
+end = 16 + 8 * len(ps1_screens.AAA_ITEM) + 1
 assert all(r[:16] == s[:16] and r[192:] == s[end:end + 16] for r, s in zip(a, b)), 'AAA hearts lost'
 checks = [(hut, k, w, None, 0) for k, w in enumerate(ps1_screens.HARDNESS)] + \
          [(op, 3, w, 0, y) for y, w in zip((0, 24), ps1_screens.VIDEOS)] + [(op, 4, ps1_screens.AAA_ITEM, 16, 0)]
 for d, k, word, x, y in checks:
-    img, t = ps1_screens.spr_get(d, ps1_screens.spr_records(d)[k]), ps1_screens.text_img(word, 1)
+    img = ps1_screens.spr_get(d, ps1_screens.spr_records(d)[k])
+    t = ps1_screens._placed_img(word, 1, len(img[0]))
     x = len(img[0]) - len(t[0]) if x is None else x       # None: right-aligned
     assert [r[x:x + len(t[0])] for r in img[y:y + 16]] == t, word
 print('PASS OPT sprites: the nuisance values and OPTION items are English, the hearts kept')

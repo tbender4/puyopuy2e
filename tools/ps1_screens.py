@@ -144,14 +144,13 @@ def sheet_rows(texts):
 
 
 def text_img(text, outline):
-    """text in Spleen 8x16 (pixel 15), each glyph outlined in pixel outline inside its own 8 px, so any two
-    neighbouring characters of a strip look the same as in a line"""
+    """text in Spleen 8x16 (pixel 15); when outlined, shifts 1 px right (when room on the right) and outlines
+    the whole line so every letter keeps both its left and right outlines"""
     img = font.line_img(text)
     if outline:
-        for k in range(len(text)):
-            ring = labels.ring([row[8 * k:8 * k + 8] for row in img], outline, {15})
-            for row, r in zip(img, ring):
-                row[8 * k:8 * k + 8] = r
+        if img[0] and not any(row[-1] for row in img):
+            img = [[0] + row[:-1] for row in img]
+        img = labels.ring(img, outline, {15})
     return img
 
 
@@ -161,12 +160,32 @@ def _cell(x, y):
     return (y - HALF) << 8 | x | 1 if y >= HALF else y << 8 | x
 
 
-def apply(pat, tbl, screens, outline):
+def _strip_img(text, outline):
+    """per-character outlined strip (used only when a sheet has too many lines for whole-line tiles, e.g. staff roll)"""
+    img = font.line_img(text)
+    if outline:
+        for k in range(len(text)):
+            ring = labels.ring([row[8 * k:8 * k + 8] for row in img], outline, {15})
+            for row, r in zip(img, ring):
+                row[8 * k:8 * k + 8] = r
+    return img
+
+
+def _line_text(x, text, lw, w, o, whole):
+    """pad an outlined whole-line string with a trailing space when room, so the last letter keeps its right outline"""
+    if o and whole and text.strip() and ((len(text) + (x % 16 > 0)) % 2 or 8 * (len(text) + 1) <= lw) and x + 8 * len(text) < 16 * w:
+        return text + ' '
+    return text
+
+
+def apply(pat, tbl, screens, outline, whole_outline=True):
     """(new PAT, new TBL): the screens' lines drawn from strips; the tiles still used elsewhere kept.
     outline: the text_img outline of every map, or a list of one per map"""
     ms = maps(tbl)
     assert len(screens) == len(ms), 'one screen per map'
     outlines = outline if isinstance(outline, list) else [outline] * len(ms)
+    whole = whole_outline and not any(o and isinstance(t, str) and y % 16 for lines, o in zip(screens, outlines)
+                                      for _, y, t, _ in lines)
     old = lambda c: (c & 0xfe, (c >> 8) + (HALF if c & 1 else 0))     # sheet pixel of a cell
     grids = []
     for (off, w, h), lines, o in zip(ms, screens, outlines):
@@ -175,7 +194,7 @@ def apply(pat, tbl, screens, outline):
         for line in lines:
             for r, c in covered(*line):
                 g[r * w + c] = ('pair', ('  ', o), 0)
-        for x, y, text, _ in lines:
+        for x, y, text, lw in lines:
             if not isinstance(text, str):
                 assert x % 16 == 0 and y % 16 == 0 and len(text) % 16 == 0 == len(text[0]) % 16, 'images fill cells'
                 for r, c in covered(x, y, text, 0):
@@ -183,9 +202,11 @@ def apply(pat, tbl, screens, outline):
                     g[r * w + c] = ('new', tile)
                 continue
             assert x % 8 == 0 and y % 8 == 0, 'lines sit on the 8-px grid: %r' % text
+            text = _line_text(x, text, lw, w, o, whole)
             if x % 16:
                 x, text = x - 8, ' ' + text
             assert x + 8 * len(text) <= 16 * w, 'line too long: %r' % text
+            limg = text_img(text.ljust((len(text) + 1) & ~1), o) if o and whole else None
             for j in range(0, len(text), 2):
                 p = text[j:j + 2].ljust(2)
                 assert '○' not in p or p == '○ ' and y % 16 == 0 and screens is ERR, 'a circle (ERR only) starts a cell, then a space'
@@ -193,6 +214,8 @@ def apply(pat, tbl, screens, outline):
                     if p == '○ ':
                         k, r, c = JP_CIRCLE
                         e = ('old', old(struct.unpack_from('<H', tbl, ms[k][0] + 2 * (r * ms[k][1] + c))[0]))
+                    elif limg:                              # outlined whole-line tile: exact left + right outlines
+                        e = ('new', tuple(v for r in limg for v in r[8 * j:8 * j + 16]))
                     else:
                         e = ('pair', (p, o), dy)
                     g[(y // 16 + (dy > 0)) * w + x // 16 + j // 2] = e
@@ -214,7 +237,7 @@ def apply(pat, tbl, screens, outline):
     sheet = [[0] * 240 for _ in range(height)]
     cell = {}
     for (row, o), t in zip(rows, tops):
-        for y, line in enumerate(text_img(row, o)):
+        for y, line in enumerate(_strip_img(row, o)):
             sheet[t + y][:len(line)] = line
         for k in range(len(row) - 1):
             cell.setdefault((row[k:k + 2], o), (8 * k, t))
@@ -242,10 +265,10 @@ def apply(pat, tbl, screens, outline):
 # GM/MENU.DAT entries 24 (PAT) and 25 (TBL): the level select and the save data screens
 def _level(title, text):
     """a level description box (256x48, centred like the Japanese): its top border (rows 0-1, colour 1) and the
-    title at y 8 drawn as one image, the text at y 32"""
-    centre = lambda t: (256 - 8 * len(t)) // 16 * 8
+    title at y 8 drawn as one image, the text at y 32 (16-px aligned so shared phrases deduplicate)"""
+    centre = lambda t: (256 - 8 * len(t)) // 32 * 16
     top = [[1] * 256, [1] * 256] + [[0] * 256 for _ in range(30)]
-    for y, row in enumerate(text_img(title, 1)):
+    for y, row in enumerate(text_img(title + ' ', 1)):
         top[8 + y][centre(title):centre(title) + len(row)] = row
     return [(0, 0, top, 256), (0, 32, '', 256), (centre(text), 32, text, 0)]
 
@@ -582,9 +605,16 @@ def spr_put(d, rec, img):
     d[off:off + w * h // 2] = bytes(r[x] | r[x + 1] << 4 for r in img for x in range(0, w, 2))
 
 
+def _placed_img(text, outline, max_w):
+    """text_img for a sprite of width max_w: adds 1 px on the right when room so the last letter keeps its outline"""
+    if outline and 8 * len(text) < max_w:
+        return [r[:8 * len(text) + 1] for r in text_img(text + ' ', outline)]
+    return text_img(text, outline)
+
+
 def place(img, text, x, y, outline, right=False):
     """text drawn into img at (x, y) (right: its right edge at x)"""
-    t = text_img(text, outline)
+    t = _placed_img(text, outline, len(img[0]))
     if right:
         x -= len(t[0])
     assert 0 <= x and x + len(t[0]) <= len(img[0]) and y + 16 <= len(img), 'no room for %r' % text
@@ -610,7 +640,7 @@ def apply_opt_sprites(hutuu, op_puyo):
         place(img, title, 0, y, 1)
     spr_put(o, recs[3], img)
     old = spr_get(o, recs[4])
-    end = 16 + 8 * len(AAA_ITEM)        # the right heart moves up against the text, as in the Japanese
+    end = 16 + 8 * len(AAA_ITEM) + 1    # +1 px for the last letter's right outline; right heart moves up against it
     img = [row[:16] + [0] * (end - 16) + row[192:] + [0] * (192 - end) for row in old]
     place(img, AAA_ITEM, 16, 0, 1)
     spr_put(o, recs[4], img)

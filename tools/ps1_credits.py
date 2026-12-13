@@ -100,7 +100,7 @@ def apply(fld):
         k = ENDINGS[0][1] + 2 * i
         pat, tbl = ps1_lz.entry(arc0, k), ps1_lz.entry(arc0, k + 1)
         _, _, h = ps1_screens.maps(tbl)[0]
-        pat, tbl = ps1_screens.apply(pat, tbl, [page_lines(page, h)], 1)
+        pat, tbl = ps1_screens.apply(pat, tbl, [page_lines(page, h)], 1, whole_outline=False)
         built.extend((ps1_lz.compress(pat), ps1_lz.compress(tbl)))
     for entry, first in ENDINGS:
         off, sz = struct.unpack_from('<2I', out, entry * 8)
