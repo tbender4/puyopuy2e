@@ -14,7 +14,7 @@ class BlockPIL:
 sys.meta_path.insert(0, BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import ps1_build, ps1_iso, ps1_lz, ps1_screens
+import ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_screens
 from saturn_iso import SECTOR_RAW
 
 src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'ps1', 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin')
@@ -95,6 +95,17 @@ with open(src, 'rb') as f:
             opat, otbl = ps1_lz.entry(old, k), ps1_lz.entry(old, k + 1)
             checks.append(('%s %d' % (name, k), opat, otbl, ps1_lz.entry(repl[name], k), ps1_lz.entry(repl[name], k + 1),
                            lines(opat, otbl) if callable(lines) else lines, outline))
+    ofld0 = ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)
+    nfld0 = repl['SHOW/SHOW.FLD']
+    e0, f0 = ps1_credits.ENDINGS[0]
+    o0, s0 = struct.unpack_from('<2I', ofld0, e0 * 8)
+    oarc0, narc0 = ofld0[o0:o0 + s0], nfld0[o0:o0 + s0]
+    for i, page in enumerate(ps1_credits.PAGES):
+        k = f0 + 2 * i
+        opat, otbl = ps1_lz.entry(oarc0, k), ps1_lz.entry(oarc0, k + 1)
+        _, _, h = ps1_screens.maps(otbl)[0]
+        checks.append(('SHOW.FLD %d/%d' % (e0, k), opat, otbl, ps1_lz.entry(narc0, k), ps1_lz.entry(narc0, k + 1),
+                       [ps1_credits.page_lines(page, h)], 1))
 for name, opat, otbl, pat, tbl, screens, outline in checks:
     outlines = outline if isinstance(outline, list) else [outline] * len(screens)
     height = 16 * ((struct.unpack_from('<I', pat)[0] + 14) // 15)
@@ -179,11 +190,19 @@ nfld = repl['SHOW/SHOW.FLD']
 assert len(ofld) == len(nfld)
 changed_ents = {i for i in range(158) for o, s in [struct.unpack_from('<2I', ofld, i * 8)]
                 if ofld[o:o + s] != nfld[o:o + s]}
-assert changed_ents == {8, 9, 69, 71}, changed_ents
+assert changed_ents == {8, 9, 69, 71, 149, 151, 153, 155, 157}, changed_ents
 for entry, want in ((9, {30, 31}), (69, {15, 16}), (71, {14, 15, 16, 17})):
     o, s = struct.unpack_from('<2I', ofld, entry * 8)
     od, nd = ofld[o:o + s], nfld[o:o + s]
     _, recs = ps1_screens.show_sprites(od)
     assert recs == ps1_screens.show_sprites(nd)[1]
     assert {k for k, (_, w, h, off) in recs.items() if od[off:off + w * h // 2] != nd[off:off + w * h // 2]} == want
-print('PASS SHOW/SHOW.FLD: Nomi signs and Cockadoodle captions replaced')
+ref_roll = [ps1_lz.entry(narc0, k) for k in range(f0, f0 + 10)]
+for entry, first in ps1_credits.ENDINGS:
+    o, s = struct.unpack_from('<2I', ofld, entry * 8)
+    oarc, narc = ofld[o:o + s], nfld[o:o + s]
+    n_sub = struct.unpack_from('<I', oarc)[0]
+    changed_sub = {k for k in range(n_sub) if ps1_lz.entry(oarc, k) != ps1_lz.entry(narc, k)}
+    assert changed_sub == set(range(first, first + 10)), (entry, changed_sub)
+    assert [ps1_lz.entry(narc, k) for k in range(first, first + 10)] == ref_roll, entry
+print('PASS SHOW/SHOW.FLD: Nomi signs, Cockadoodle captions, and 5 staff rolls replaced')

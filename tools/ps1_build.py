@@ -5,7 +5,7 @@ spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Sple
 the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites and the level select and save data screens (GM/MENU.DAT)."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
-import font, menu_credits, ps1_iso, ps1_lz, ps1_screens, script_en, text
+import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_screens, script_en, text
 
 EXE = 'SLPS_005.30'
 FONT_FILE = 'KANJI.DAT'         # the text font, resident at RAM 0x800e1308: glyph of code c at c * 32
@@ -154,7 +154,8 @@ def build(src_bin):
         screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
         screens['GM/ALLFACE.DAT'] = ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
-        screens['SHOW/SHOW.FLD'] = ps1_screens.show_skit_art(ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries))
+        screens['SHOW/SHOW.FLD'] = ps1_credits.apply(
+            ps1_screens.show_skit_art(ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)))
     apply_strings(exe)
     fnt, at = apply_text(exe, entries[FONT_FILE]['size'])
     sf = apply_credits(exe, sfont, at)
