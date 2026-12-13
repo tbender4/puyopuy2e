@@ -267,6 +267,14 @@ for entry, first in ps1_credits.ENDINGS:
     assert [ps1_lz.entry(narc, k) for k in range(first, first + 10)] == ref_roll, entry
 print('PASS SHOW/SHOW.FLD: all skit signs/captions/SFX and 5 staff rolls verified (zero VRAM overlap)')
 
+# 6b. EF/EFFECT01.SPR: the 30分経過 banner redrawn in place (header and palette kept; ink 15 on 0 only)
+with open(src, 'rb') as f:
+    old = ps1_iso.read_file(f, ps1_screens.EFFECT01, entries)
+new = repl[ps1_screens.EFFECT01]
+assert len(new) == len(old) and new[:0x64] == old[:0x64] and new != old
+assert set(new[0x64:]) <= {0x00, 0x0f, 0xf0, 0xff}
+print('PASS EF/EFFECT01.SPR: THIRTY MINUTES / LATER banner')
+
 # 7. Decode PS1 cues, using Saturn lines for entries still awaiting XA timing.
 from subtitles_en import SUBTITLES as SATURN
 SUBTITLES = {**SATURN, **subtitles_ps1.SUBTITLES}

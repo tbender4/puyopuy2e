@@ -891,6 +891,28 @@ def show_skit_art(ents):
     ents[143] = show_sprites_update(ents[143], {25: skit_art.zombie_img(spr_get(ents[143], recs[25][1:]))})
 
 
+EFFECT01 = 'EF/EFFECT01.SPR'    # the 30分経過 banner that scrolls across Skylla's hot spring skit (Tsuu)
+EFFECT01_PARTS = ((0, 240, 0x2c, 0x64), (240, 16, 0x40, 0x1e64))     # x in the banner, w, record, pixels (h 64)
+
+
+def thirty_minutes(spr):
+    """EF/EFFECT01.SPR: 30分経過 -> THIRTY MINUTES / LATER (Saturn's EFFECT.DAT wording and title font) at 2x, the
+    largest that fits the 256x64 banner; ink 15 on 0 like the kanji"""
+    d = bytearray(spr)
+    img = [[0] * 256 for _ in range(64)]
+    for line, y0 in (('THIRTY MINUTES', 4), ('LATER', 34)):
+        m = skit_art.text_mask(line)
+        x0 = (256 - 2 * len(m[0])) // 2
+        for y, row in enumerate(m):
+            for x, v in enumerate(row):
+                if v:
+                    img[y0 + 2 * y][x0 + 2 * x:x0 + 2 * x + 2] = img[y0 + 2 * y + 1][x0 + 2 * x:x0 + 2 * x + 2] = [15, 15]
+    for bx, w, rec, off in EFFECT01_PARTS:
+        assert struct.unpack_from('<2H', d, rec + 2) == (w, 64) and struct.unpack_from('<I', d, rec + 12)[0] == off
+        d[off:off + w * 32] = bytes(img[y][bx + x] | img[y][bx + x + 1] << 4 for y in range(64) for x in range(0, w, 2))
+    return bytes(d)
+
+
 # OP/DEMO.DAT entry 19 (title logo): replace groups 0-1 (ぷ, よ) with arcade logo_puyo.png (Pu, yo) and blank
 # groups 2-4 (the 3 red puyo frames); groups 5-8 (通 + green puyos, from offset 0x0df4) stay untouched.
 # Each tuple: (record offset in header, w, h, u, v, x, y, group_idx, sx, sy)

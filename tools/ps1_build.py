@@ -2,7 +2,7 @@
 
 So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
 spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
-the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites, the level select and save data screens, the tower wallpaper (GM/MENU.DAT) and the cutscene subtitles (tools/ps1_subs.py)."""
+the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites, the level select and save data screens, the tower wallpaper (GM/MENU.DAT), the THIRTY MINUTES LATER banner (EF/EFFECT01.SPR) and the cutscene subtitles (tools/ps1_subs.py)."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
 import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs, script_en, text
@@ -202,7 +202,8 @@ def build(src_bin):
             screens[name] = ps1_lz.repack(arc, new)
         screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
-        screens['GM/ALLFACE.DAT'] = ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
+        screens[ps1_screens.EFFECT01] = ps1_screens.thirty_minutes(ps1_iso.read_file(f, ps1_screens.EFFECT01, entries))
+        screens['GM/ALLFACE.DAT'] =ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
         fld = ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)
         show_ents = ps1_screens.show_unpack(fld)
         ps1_credits.apply_ents(show_ents)
