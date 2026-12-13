@@ -11,6 +11,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'font'))
 sys.path.insert(0, os.path.join(ROOT, 'text'))
 import font, game_arts, gfx, labels, levels, logo, md_screens, menu_credits, saturn_arch, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui, script_en, text, titles
+from subtitles import STORY_VALUES
 
 RAM_BASE = 0x06008000
 TEXT_PUT = 0x009488
@@ -247,9 +248,8 @@ def _apply_text(prog, gfile09):
     gfile09['raw'][0] = fbuf
 
     # 3. Rebuild Tutorial Part 1 (9 pages) + Part 2 (3 pages) into dead MD profile area (0x00BD00..)
-    tut_pages = [lines for _, _, lines in script_en.TEXT[58:70]]
     at = TUT_SCRIPT_AT
-    for (ref_off, orig_ram), chunk_pages in zip(TUT_PTR_REFS, (tut_pages[:9], tut_pages[9:])):
+    for (ref_off, orig_ram), chunk_pages in zip(TUT_PTR_REFS, script_en.DISC_TUTORIALS):
         cur = struct.unpack_from('>I', prog, ref_off)[0]
         if cur != orig_ram:
             raise ValueError(f'tutorial pointer at {ref_off:#x}: expected {orig_ram:#x}, got {cur:#x}')
@@ -276,7 +276,6 @@ def _apply_strings(prog):
 STORY_AT = TEXT_PUT_END - 0x100         # in the old text_put slot, after the new one
 STORY_MAX = 0x0607A0F8
 STORY_VALUE = 0x0607A0F9
-STORY_VALUES = (b'OFF', b'SUBTITLES', b'SPEAKER', b'SIGNS ONLY')
 STORY_RECORDS = (0x06079C84, 0x06079C94)    # the OFF / ON text records (attr, x, y, string, end)
 STORY_SHOW = 0x0604290C                 # options page 2: draws the STORY DEMO value (OFF or ON only)
 # literals holding the PUYOSHOW loader for the skit script loads: skits; endings (also their container)

@@ -89,3 +89,6 @@ TEXT = [
     (0x1d532, 'tut', ["To play against", "a linked cabinet,", "choose YES when", "asked JOIN IN?"]),
     (0x1d5a4, 'tut', ["If you'd rather", "not be joined,", "press START to", "take the JOIN IN!", "sign away."]),
 ]
+
+# Saturn and PlayStation use the same two attract scripts, without the linked cabinet pages.
+DISC_TUTORIALS = ([lines for _, _, lines in TEXT[58:67]], [lines for _, _, lines in TEXT[67:70]])

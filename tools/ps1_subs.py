@@ -10,7 +10,8 @@ hook finds the block from the entry size). Stream: per cue start u16, end u16, x
 bottom text NUL, SPEAKER text NUL ('' = the bottom text); start 0xffff ends it. Numbers little-endian."""
 import struct
 import ps1_mips
-from saturn_cutscenes import SUBTITLE_BOTTOM, SUBTITLE_GAP, SUBTITLE_STACK, _font6, _small_text
+from font import font6, small_text
+from subtitles import SUBTITLE_BOTTOM, SUBTITLE_GAP, SUBTITLE_STACK, lanes
 
 SCRIPT_BUF = 4096       # the skit loader's script buffer at 0x8011021c
 MARK = b'SB'
@@ -20,19 +21,7 @@ BOTTOM_Y = SUBTITLE_BOTTOM[1]
 
 def width(text):
     """ink + 1 px ring each side"""
-    return max(len(_small_text(line, gap=SUBTITLE_GAP)) for line in text.split('\n')) + 2
-
-
-def lanes(lines):
-    """lines that don't overlap share a lane (as on Saturn); at most two lanes"""
-    out = []
-    for line in sorted(lines):
-        lane = next((l for l in out if l[-1][1] <= line[0]), None)
-        if lane is None:
-            out.append(lane := [])
-        lane.append(line)
-    assert len(out) <= 2, 'more than two lines at once'
-    return out
+    return max(len(small_text(line, gap=SUBTITLE_GAP)) for line in text.split('\n')) + 2
 
 
 def _text(s):
@@ -43,7 +32,7 @@ def _text(s):
 
 def block(lines):
     streams = []
-    ls = lanes(lines)
+    ls = lanes(sorted(lines))
     for lane in ls + [[]] * (2 - len(ls)):
         s = bytearray()
         for first, last, (x, y), text, *speaker in lane:
@@ -79,7 +68,7 @@ SCRATCH_END = ROW_AT + LANE_W // 2
 def _glyph(c):
     if c == ' ':
         return [0] * 12, 3
-    rows = _font6()[ord(c)]
+    rows = font6()[ord(c)]
     ink = [k for k in range(8) if any(r >> (7 - k) & 1 for r in rows)]
     return [sum((r >> (7 - k) & 1) << (k - ink[0]) for k in ink) for r in rows], ink[-1] - ink[0] + 1 + SUBTITLE_GAP
 

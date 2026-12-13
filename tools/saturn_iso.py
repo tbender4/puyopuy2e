@@ -3,9 +3,8 @@
 Stdlib-only ECMA-130 Mode 1/2352 (Sync, BCD MSF, EDC, Reed-Solomon P/Q ECC) encoder and
 flat-root ISO-9660 reader/patcher for Sega Saturn Track 1 .bin/.cue images."""
 import os, re, shutil, struct
+from cdrom import SECTOR_RAW, SECTOR_USER, edc, write_ecc
 
-SECTOR_RAW = 2352
-SECTOR_USER = 2048
 POSTGAP = 150           # sectors between the data track and the audio track (2 s)
 PREGAP = 150
 SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
@@ -28,51 +27,8 @@ _AREA_BRA = b'\xa0\x0e\x00\x09'  # SH-2: bra +0x20; nop (skips one 32-byte area 
 _IP_LOAD_ADDR = 0x06002000
 _IP_AREA_OFF = 0x0E00
 
-# Precompute ECMA-130 EDC (reflected CRC-32 poly 0xD8018001) and GF(2^8) ECC lookup tables
-_EDC_LUT = []
-for _i in range(256):
-    _v = _i
-    for _ in range(8):
-        _v = (_v >> 1) ^ (0xD8018001 if (_v & 1) else 0)
-    _EDC_LUT.append(_v)
-
-_ECC_F = [0] * 256
-_ECC_B = [0] * 256
-for _i in range(256):
-    _j = (_i << 1) ^ (0x11D if (_i & 0x80) else 0)
-    _ECC_F[_i] = _j
-    _ECC_B[_i ^ _j] = _i
-
-
 def _bcd(n):
     return ((n // 10) << 4) | (n % 10)
-
-
-def _edc(data):
-    crc = 0
-    lut = _EDC_LUT
-    for b in data:
-        crc = (crc >> 8) ^ lut[(crc ^ b) & 0xFF]
-    return crc
-
-
-def _ecc_pq(buf, major_count, minor_count, major_mult, minor_inc, dest_off):
-    size = major_count * minor_count
-    f_lut, b_lut = _ECC_F, _ECC_B
-    for major in range(major_count):
-        index = (major >> 1) * major_mult + (major & 1)
-        a = b = 0
-        for _ in range(minor_count):
-            t = buf[12 + index]
-            index += minor_inc
-            if index >= size:
-                index -= size
-            a ^= t
-            b ^= t
-            a = f_lut[a]
-        a = b_lut[f_lut[a] ^ b]
-        buf[dest_off + major] = a
-        buf[dest_off + major + major_count] = a ^ b
 
 
 def encode_mode1_sector(lba, user_data):
@@ -89,10 +45,9 @@ def encode_mode1_sector(lba, user_data):
     buf[14] = _bcd(t % 75)
     buf[15] = 0x01
     buf[16:2064] = user_data
-    struct.pack_into('<I', buf, 2064, _edc(memoryview(buf)[:2064]))
+    struct.pack_into('<I', buf, 2064, edc(memoryview(buf)[:2064]))
     # bytes 2068..2075 remain zero; compute Reed-Solomon P (172 B) then Q (104 B)
-    _ecc_pq(buf, 86, 24, 2, 86, 2076)
-    _ecc_pq(buf, 52, 43, 86, 88, 2248)
+    write_ecc(buf)
     return bytes(buf)
 
 

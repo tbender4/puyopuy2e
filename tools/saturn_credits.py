@@ -2,7 +2,7 @@
 scene blocks of PUYOSHOW.FLD, redrawn in English. Roles and names as MobyGames credits them
 (Saturn credits page); credited aliases stay aliases, in western order."""
 import game_arts as ga
-import gfx, md_credits
+import font, gfx
 
 # PUYOSHOW entry -> (scene block index in the container, first credit map part)
 ENDINGS = {149: (5, 10), 151: (1, 7), 153: (3, 9), 155: (5, 12)}
@@ -67,7 +67,7 @@ def layout():
         items.append((y, LEFT + (8 if sub else 0), heading.strip()))
         y += PITCH
         for left, right in rows:
-            if right and RIGHT + len(md_credits.text_columns(right)) > 8 * W:     # too wide: own row
+            if right and RIGHT + len(font.text_columns(right)) > 8 * W:     # too wide: own row
                 if left:
                     items.append((y, NAME, left))
                     y += PITCH
@@ -86,7 +86,7 @@ def roll_image():
     items = layout()
     right_rows = {y for y, x, _ in items if x == RIGHT}
     for y, x, text in items:
-        cols = md_credits.text_columns(text)
+        cols = font.text_columns(text)
         limit = RIGHT - 4 if x < RIGHT and y in right_rows else 8 * W
         assert x + len(cols) <= limit, 'staff roll line too wide: ' + text
         for c, col in enumerate(cols):

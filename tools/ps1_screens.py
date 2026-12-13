@@ -8,7 +8,7 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import os, struct
 from collections import Counter, defaultdict
-import font, gfx, labels, levels, logo, md_screens, png, saturn_cutscenes, saturn_ui, titles
+import font, gfx, labels, levels, logo, md_screens, png, skit_art, saturn_ui, titles
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -508,7 +508,7 @@ def tutorial_allclear(pat, tbl):
 def aids_card(pat, tbl):
     """OP/LOGO1.PAT/TBL: the attract Act Against AIDS card, identical to Saturn's PUYOSHOW 157"""
     old = map_img(pat, tbl, 0)
-    return [changed_cells(old, saturn_cutscenes.aids_card_img(old))]
+    return [changed_cells(old, skit_art.aids_card_img(old))]
 
 
 # GM/GAME.DAT: the match texts are the arcade's art (pixel for pixel, the same sprite layouts): its English
@@ -849,46 +849,46 @@ def show_sprites_update(d, edits):
 
 def show_skit_art(ents):
     """apply all English SHOW.FLD skit signs, captions, and SFX in-place on unpacked ents list"""
-    for entry, signs in saturn_cutscenes.SIGNS.items():
+    for entry, signs in skit_art.SIGNS.items():
         pal, recs = show_sprites(ents[entry])
         ents[entry] = show_sprites_update(ents[entry], {
-            k: saturn_cutscenes._sign(spr_get(ents[entry], recs[k][1:]), lines, pal[recs[k][0]:recs[k][0] + 16])
+            k: skit_art.sign(spr_get(ents[entry], recs[k][1:]), lines, pal[recs[k][0]:recs[k][0] + 16])
             for k, lines in signs.items()})
-    for entry, caps in saturn_cutscenes.CAPTIONS.items():
+    for entry, caps in skit_art.CAPTIONS.items():
         _, recs = show_sprites(ents[entry])
         ents[entry] = show_sprites_update(ents[entry], {
-            k: saturn_cutscenes._caption(recs[k][1], recs[k][2], text, 7, 8, saturn_cutscenes.CAPTION_CENTRE[k])
+            k: skit_art.caption(recs[k][1], recs[k][2], text, 7, 8, skit_art.CAPTION_CENTRE[k])
             for k, text in caps.items()})
-    for entry, old, new in (saturn_cutscenes.CAPTION_HOLD, SHOW_CAPTION_X):
+    for entry, old, new in (skit_art.CAPTION_HOLD, SHOW_CAPTION_X):
         assert ents[entry].count(old) == 1, (entry, old.hex())
         ents[entry] = ents[entry].replace(old, new)
     # Schezo (107): PERVERT / TERRIBLE above the kept kana
-    _, recs = show_sprites(ents[saturn_cutscenes.SCHEZO])
-    ents[saturn_cutscenes.SCHEZO] = show_sprites_update(ents[saturn_cutscenes.SCHEZO], {
-        k: saturn_cutscenes.schezo_img(spr_get(ents[saturn_cutscenes.SCHEZO], recs[k][1:]), word)
-        for k, word in saturn_cutscenes.SCHEZO_SIGNS.items()})
+    _, recs = show_sprites(ents[skit_art.SCHEZO])
+    ents[skit_art.SCHEZO] = show_sprites_update(ents[skit_art.SCHEZO], {
+        k: skit_art.schezo_img(spr_get(ents[skit_art.SCHEZO], recs[k][1:]), word)
+        for k, word in skit_art.SCHEZO_SIGNS.items()})
     # Draco (15), Nasu Grave (61), Lycanthrope (73), Rulue (91)
-    for entry, signs in saturn_cutscenes.SIGN_WORDS.items():
+    for entry, signs in skit_art.SIGN_WORDS.items():
         _, recs = show_sprites(ents[entry])
         ents[entry] = show_sprites_update(ents[entry], {
-            k: saturn_cutscenes.sign_word_img(spr_get(ents[entry], recs[k][1:]), *args)
+            k: skit_art.sign_word_img(spr_get(ents[entry], recs[k][1:]), *args)
             for k, args in signs.items()})
     # Masked Satan (42/43)
     _, recs = show_sprites(ents[43])
-    kana = {k: spr_get(ents[43], recs[k][1:]) for k in saturn_cutscenes.MASKED_KANA}
-    ents[43] = show_sprites_update(ents[43], saturn_cutscenes.masked_imgs(kana))
-    for move in saturn_cutscenes.MASKED_MOVES:
+    kana = {k: spr_get(ents[43], recs[k][1:]) for k in skit_art.MASKED_KANA}
+    ents[43] = show_sprites_update(ents[43], skit_art.masked_imgs(kana))
+    for move in skit_art.MASKED_MOVES:
         assert ents[42].count(move) == 1
-        ents[42] = ents[42].replace(move, saturn_cutscenes.MASKED_CORNER + move[5:])
+        ents[42] = ents[42].replace(move, skit_art.MASKED_CORNER + move[5:])
     # Mini Zombie (46/47)
     _, recs = show_sprites(ents[47])
-    ents[47] = show_sprites_update(ents[47], {36: saturn_cutscenes.rock_img(spr_get(ents[47], recs[36][1:]))})
+    ents[47] = show_sprites_update(ents[47], {36: skit_art.rock_img(spr_get(ents[47], recs[36][1:]))})
     assert ents[46].count(SHOW_ROCK_SPAWN) == 1
     ents[46] = ents[46].replace(
-        SHOW_ROCK_SPAWN, SHOW_ROCK_SPAWN[:4] + bytes([0xa6 - saturn_cutscenes.ROCK_GROW, 0]) + SHOW_ROCK_SPAWN[6:])
+        SHOW_ROCK_SPAWN, SHOW_ROCK_SPAWN[:4] + bytes([0xa6 - skit_art.ROCK_GROW, 0]) + SHOW_ROCK_SPAWN[6:])
     # Zombie (143)
     _, recs = show_sprites(ents[143])
-    ents[143] = show_sprites_update(ents[143], {25: saturn_cutscenes.zombie_img(spr_get(ents[143], recs[25][1:]))})
+    ents[143] = show_sprites_update(ents[143], {25: skit_art.zombie_img(spr_get(ents[143], recs[25][1:]))})
 
 
 # OP/DEMO.DAT entry 19 (title logo): replace groups 0-1 (ぷ, よ) with arcade logo_puyo.png (Pu, yo) and blank
@@ -926,7 +926,7 @@ def title_logo(spr):
 
 
 def _end_title(img, text, cx, y0, scale, fill, shade, edge):
-    m = saturn_cutscenes._text_mask(text, 1)
+    m = skit_art.text_mask(text, 1)
     x0 = cx - len(m[0]) * scale // 2
     layer = [[0] * len(img[0]) for _ in img]
     for y, row in enumerate(m):

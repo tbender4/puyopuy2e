@@ -2,9 +2,9 @@
 
 Rewrites Form 1 files in place: each sector keeps its sync, header and subheader, gets the new
 2048 bytes and a fresh EDC/ECC (emulators "correct" a stale one back to the old data). EDC and
-ECC are the Mode 1 ones (saturn_iso), over the subheader on and with the header zeroed."""
+ECC are the Mode 1 ones (cdrom), over the subheader on and with the header zeroed."""
 import os, shutil, struct
-from saturn_iso import SECTOR_RAW, SECTOR_USER, _edc, _ecc_pq
+from cdrom import SECTOR_RAW, SECTOR_USER, edc, write_ecc
 
 DATA = 24                       # user data offset in a Form 1 sector (after the 8-byte subheader)
 LICENSE_LBA = 4                 # system area license text: emulators pick the console region from it
@@ -16,11 +16,10 @@ def encode_form1_sector(raw, user_data):
     assert raw[18] & 0x20 == 0, 'not a Form 1 sector'
     buf = bytearray(raw)
     buf[DATA:DATA + SECTOR_USER] = user_data
-    struct.pack_into('<I', buf, DATA + SECTOR_USER, _edc(memoryview(buf)[16:DATA + SECTOR_USER]))
+    struct.pack_into('<I', buf, DATA + SECTOR_USER, edc(memoryview(buf)[16:DATA + SECTOR_USER]))
     header = buf[12:16]
     buf[12:16] = bytes(4)
-    _ecc_pq(buf, 86, 24, 2, 86, 2076)
-    _ecc_pq(buf, 52, 43, 86, 88, 2248)
+    write_ecc(buf)
     buf[12:16] = header
     return bytes(buf)
 

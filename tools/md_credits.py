@@ -6,13 +6,13 @@ tiles are 8x16 columns, column-major, in one of three LZ streams loaded at fixed
 Names are redrawn in Spleen 8x16 (proportional, white); the original Latin parts such as
 (LMS music), (24) and Kengo Morita's face are kept, all lines are regrouped and re-centred."""
 import struct
-import font, gfx
+import gfx
+from font import text_columns
 
 CREDITS = 0x028e5c      # 17 longs: frame -> sprite group
 X_PAIRS = 0x02033c      # 17 (x, delay) words, pair k is used by frame 16 - k
 # (stream, first VRAM tile, first VRAM tile not free during the roll)
 STREAMS = ((0x1069fe, 0x008, 0x0c0), (0x106efd, 0x100, 0x1ab), (0x107476, 0x540, 0x62c))
-NAME_COLOUR = 15
 # Group index (in ROM order) -> (English, original columns kept after it)
 NAMES = {
     1: ('MOO Niitani', None),            # MOO仁井谷
@@ -25,26 +25,6 @@ NAMES = {
     15: ('Kengo Morita', 8),             # 森田健吾 (24) + face
 }
 SHARED = {8: (9, 7)}    # group 8's columns 9.. reuse group 9's tiles from its column 7
-MACRONS = {'ā': 'a', 'ō': 'o', 'ū': 'u'}   # Spleen has ASCII only
-
-
-def text_columns(s):
-    """16-row bitmap of s in Spleen 8x16, each glyph trimmed to its ink + 1 px, spaces 4 px"""
-    f = font.font()
-    cols = []
-    for ch in s:
-        if ch == ' ':
-            cols += [[0] * 16] * 4
-            continue
-        base = MACRONS.get(ch, ch)
-        rows = bytearray(f[ord(base)])
-        if base != ch:                          # a macron 2 rows above the x-height
-            rows[3] |= rows[7] | rows[8] | rows[9]
-        ink = [c for c in range(8) if any(r >> (7 - c) & 1 for r in rows)]
-        for c in range(ink[0], ink[-1] + 1):
-            cols.append([NAME_COLOUR if rows[y] >> (7 - c) & 1 else 0 for y in range(16)])
-        cols.append([0] * 16)
-    return cols[:-1]
 
 
 def _columns(tiles, first, n):

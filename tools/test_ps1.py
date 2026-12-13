@@ -15,7 +15,8 @@ sys.meta_path.insert(0, BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import font, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs
-from saturn_iso import SECTOR_RAW
+from cdrom import SECTOR_RAW
+from subtitles import lanes, STORY_VALUES
 
 # 0. the hook assembler (expected words checked against capstone); a register used right after its load raises
 a = ps1_mips.Asm(0x80062224)
@@ -220,8 +221,16 @@ oents, nents = ps1_screens.show_unpack(ofld), ps1_screens.show_unpack(nfld)
 changed_ents = {i for i in range(158) if oents[i] != nents[i]}
 import subtitles_ps1
 assert changed_ents == {8, 9, 15, 42, 43, 46, 47, 61, 69, 71, 73, 91, 107, 143, 149, 151, 153, 155, 157} | set(subtitles_ps1.SUBTITLES), changed_ents
-for e, lines in subtitles_ps1.SUBTITLES.items():
-    assert nents[e] == oents[e] + ps1_subs.block(lines), e
+# Check script edits independently of the subtitle suffix, including entries with both.
+scripts = {e: oents[e] for e in {8, 42, 46} | set(subtitles_ps1.SUBTITLES)}
+for e, old, new in [(8, '01091e7800', '01091eee00'), (8, '03a0cf0100010000', '03a0cf01f0000000'),
+                    (42, 'c0ffc0ff0937', 'a0ffc0ff0937'), (42, 'c0ffe0ff0938', 'a0ffc0ff0938'),
+                    (42, 'a0ffe0ff093a', 'a0ffc0ff093a'), (46, '0315cb01a6009e00', '0315cb0196009e00')]:
+    assert scripts[e].count(bytes.fromhex(old)) == 1
+    scripts[e] = scripts[e].replace(bytes.fromhex(old), bytes.fromhex(new))
+for e, prefix in scripts.items():
+    suffix = ps1_subs.block(subtitles_ps1.SUBTITLES[e]) if e in subtitles_ps1.SUBTITLES else b''
+    assert nents[e] == prefix + suffix, e
 show_expected = {9: {30, 31}, 15: {10}, 43: {55, 56, 57, 58}, 47: {36}, 61: {24}, 69: {15, 16},
                  71: {14, 15, 16, 17}, 73: {33, 34}, 91: {49, 50}, 107: {52, 53}, 143: {25}}
 for entry, want in show_expected.items():
@@ -253,8 +262,16 @@ for entry, first in ps1_credits.ENDINGS:
     assert [ps1_lz.entry(narc, k) for k in range(first, first + 10)] == ref_roll, entry
 print('PASS SHOW/SHOW.FLD: all skit signs/captions/SFX and 5 staff rolls verified (zero VRAM overlap)')
 
-# 7. subtitle blocks: Saturn's lines (same entry numbers) fit after every PS1 script, and decode back
-from subtitles_en import SUBTITLES
+# 7. Decode PS1 cues, using Saturn lines for entries still awaiting XA timing.
+from subtitles_en import SUBTITLES as SATURN
+SUBTITLES = {**SATURN, **subtitles_ps1.SUBTITLES}
+assert lanes([(0, 3), (1, 4), (3, 5)]) == [[(0, 3), (3, 5)], [(1, 4)]]
+try:
+    lanes([(0, 3), (1, 4), (2, 5)])
+except AssertionError as error:
+    assert 'more than two' in str(error)
+else:
+    raise AssertionError('accepted three simultaneous subtitles')
 worst = min((ps1_subs.SCRIPT_BUF - len(ps1_subs.append(oents[e], lines)), e) for e, lines in SUBTITLES.items())
 for e, lines in SUBTITLES.items():
     blk = ps1_subs.block(lines)
@@ -289,7 +306,6 @@ assert kanji == repl[ps1_build.FONT_FILE], 'KANJI.DAT: the subtitle font'
 print('PASS subtitle font: %d one-line captions match Saturn pixel for pixel' % len(one))
 
 # 9. STORY DEMO: the picker indexes four 16-byte lists, each pointing at its padded value
-from saturn_build import STORY_VALUES
 R, new = ps1_build.RAM, repl[ps1_build.EXE]
 word = lambda a: struct.unpack_from('<I', new, a - R)[0]
 assert new[ps1_build.STORY_MAX - R] == 3

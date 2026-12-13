@@ -6,7 +6,7 @@ the menu credits on the OPTION pages, the memory card messages, the rule editor,
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
 import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs, script_en, text
-from saturn_build import STORY_VALUES
+from subtitles import STORY_VALUES
 from subtitles_ps1 import SUBTITLES
 
 EXE = 'SLPS_005.30'
@@ -105,9 +105,8 @@ def apply_text(exe, font_size):
     fnt = bytearray(font_size)
     for code, rows in font.font().items():
         fnt[code * 32:code * 32 + 16] = rows
-    pages = [lines for _, _, lines in script_en.TEXT[58:70]]
     at = TUT_AT
-    for (off, start), part in zip(TUT_REFS, (pages[:9], pages[9:])):
+    for (off, start), part in zip(TUT_REFS, script_en.DISC_TUTORIALS):
         assert struct.unpack_from('<II', exe, off) == lui_addiu_v0(start), 'tutorial pointer at 0x%x' % off
         rebuilt = text.rebuild_tut_script(exe, start - RAM, part, at, RAM, '<')
         assert at + len(rebuilt) <= TUT_END, 'English tutorial scripts do not fit'
