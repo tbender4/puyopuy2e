@@ -12,57 +12,6 @@ staff roll is redrawn in English.
 ![Title screen in BizHawk](screenshots/ps1/title_en.png)
 ![Difficulty select](screenshots/ps1/difficulty_en.png)
 
-> **Status:** Menus, tutorials, match graphics, skit signs and the staff roll are translated.
-> Timed subtitles are in progress.
-
-## Base disc
-
-A raw `.bin`/`.cue` dump with one track (Redump 8314, `SLPS-00530` / `SLPS-91194`):
-
-| File | Size | CRC32 |
-|---|---|---|
-| `Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin` | 502,810,560 | `45cdf1fa` |
-
-## Patch
-
-Each [release](https://github.com/tbender4/puyopuy2e/releases) has
-`puyopuy2e-ps1-vX.Y.bps` (X.Y: the version number) and a patcher for convenience.
-
-Use the default patch for a US BIOS or the `-jp.bps` variant for a Japanese BIOS.
-
-### Linux/macOS
-```sh
-./patch.sh "Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" puyopuy2e-ps1-vX.Y.bps
-```
-
-### Windows
-```powershell
-powershell -ExecutionPolicy Bypass -File .\patch.ps1 "Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" puyopuy2e-ps1-vX.Y.bps
-```
-
-Both write `Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin` and a matching `.cue`
-next to the original. Open the new `.cue` in your emulator.
-
-Both patchers accept a custom output `.bin` as the third argument and write a single-track
-MODE2/2352 cue sheet. The shell patcher uses Perl with Compress::Zlib or Python 3 for CRC checks.
-
-A BPS-capable patcher works as well. Copy the original cue sheet and change its `FILE` line
-to the patched BIN name.
-
-## Build From Source
-
-A Python script is available (see [build and release notes](docs/ps1.md)).
-
-```sh
-python3 make_puyopuy2e_ps1.py [--region jp] ["Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" | FOLDER] [OUT_DIR]
-```
-
-The default input is `ps1/` and the default output `dist/ps1/`. Replaced files fit in
-their original sectors. The builder regenerates Form 1 EDC and ECC for each changed sector.
-
-### Options
-- `--region` sets the disc region to `us` (default) or `jp`.
-
 ## Highlights
 
 ### Title logo and Definitive Edition stamp
@@ -132,32 +81,55 @@ Timed English subtitles currently cover one skit and one ending.
 
 A bulk of the translations are from Domino054's [translated cutscene videos](https://youtu.be/aKZwf3sSVWM). Thank you for graciously permitting its use!
 
-## Emulator Notes
+## Base disc
 
-- Tested in **BizHawk 2.11.1** (Nymashock core) and **Mednafen** with a US PlayStation BIOS
-  (`scph5501.bin`, v3.0A, MD5 `490f666e1afb15b7362b406ed1cea246`). BizHawk accepts only the v3.0
-  BIOSes. A `--region jp` build needs a Japanese BIOS (`scph5500.bin`, v3.0J,
-  MD5 `8dd7d5296a650fac7319bce665a6a53c`).
-- Because every modified Form 1 sector has regenerated EDC and ECC, the disc boots cleanly in
-  strict emulators (BizHawk Nymashock, Mednafen, DuckStation, PCSX-Redux) without ECC correction
-  reverting patched sectors.
+A raw `.bin`/`.cue` dump with one track (Redump 8314, `SLPS-00530` / `SLPS-91194`):
 
-Patched discs on original hardware require a modchip or an optical drive emulator.
+| File | Size | CRC32 |
+|---|---|---|
+| `Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin` | 502,810,560 | `45cdf1fa` |
 
-## Test
+## Patch
 
+Each [release](https://github.com/tbender4/puyopuy2e/releases) has
+`puyopuy2e-ps1-vX.Y.bps` (X.Y: the version number) and a patcher for convenience.
+
+Use the default patch for a US BIOS or the `-jp.bps` variant for a Japanese BIOS.
+
+### Linux/macOS
 ```sh
-python3 tools/test_ps1.py [ORIGINAL_BIN]
+./patch.sh "Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" puyopuy2e-ps1-vX.Y.bps
 ```
 
-- Verifies the Form 1 EDC/ECC encoder against the original sectors, including the license sector
-- Confirms only replaced-file sectors and the license sector change, and that they read back cleanly
-- Checks the 12 relocated tutorial pages
-- Verifies every rendered screen and staff-roll line
-- Validates sprite record bounds and VRAM non-overlap
-- Checks subtitle placement, script size, and the STORY DEMO options
+### Windows
+```powershell
+powershell -ExecutionPolicy Bypass -File .\patch.ps1 "Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" puyopuy2e-ps1-vX.Y.bps
+```
 
-## Generate the release patch
+Both write `Puyo Puyo Tsuu - Ketteiban (English) (Rev 1).bin` and a matching `.cue`
+next to the original. Open the new `.cue` in your emulator.
+
+Both patchers accept a custom output `.bin` as the third argument and write a single-track
+MODE2/2352 cue sheet.
+
+A BPS-capable patcher works as well. Copy the original cue sheet and change its `FILE` line
+to the patched BIN name.
+
+## Build From Source
+
+A Python script is available (see [technical notes](docs/ps1.md)).
+
+```sh
+python3 make_puyopuy2e_ps1.py [--region jp] ["Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" | FOLDER] [OUT_DIR]
+```
+
+The default input is `ps1/` and the default output `dist/ps1/`. Both regions use
+the same filenames, so choose separate output folders to keep both builds.
+
+### Options
+- `--region` sets the disc region to `us` (default) or `jp`.
+
+### Generate the release patch
 
 With the Rev 1 BIN in `ps1/`, run this from the repository root.
 
@@ -165,20 +137,19 @@ With the Rev 1 BIN in `ps1/`, run this from the repository root.
 python3 make_ips.py --no-arcade --no-md --no-saturn --out dist/patches
 ```
 
-This verifies the patch by applying it and writes `puyopuy2e-ps1.bps`, both helpers,
-the font license and SHA256SUMS.txt. Use `--ps1 PATH` for a BIN elsewhere.
-The full release build expects `ps1/` under `--roms-dir`. Pass `--no-ps1` to skip it.
-Add `--region jp` to generate `puyopuy2e-ps1-jp.bps` instead. Both regions use the same
-Japanese Rev 1 source BIN and one fixed logo regardless of `--logo`.
+The output folder contains `puyopuy2e-ps1.bps`, both patchers, the font license and `SHA256SUMS.txt`.
 
-### Automated releases
+- Use `--ps1 PATH` for a BIN outside `ps1/`.
+- Add `--region jp` for `puyopuy2e-ps1-jp.bps`. Both regions use the same fixed logo.
+- For multi-platform builds, `--roms-dir` sets the parent of `ps1/`. Use `--no-ps1` to skip PlayStation.
 
-Pushes to `main` build the US patch. For a manual GitHub Actions release, select
-`us` or `jp` under **PlayStation output region**. The choice applies only to PlayStation.
-Automatic JP tags end in `-jp` so both builds can coexist for the same commit.
-If you supply your own tag, use a separate one for each region.
-Discord shows the selected region and links to the run or release. The runner reads
-the Japanese Rev 1 BIN from `$ROM_DIR/ps1/` for both builds.
+## Test
+
+```sh
+python3 tools/test_ps1.py [ORIGINAL_BIN]
+```
+
+[Test coverage](docs/ps1.md#tests)
 
 ## Screenshots
 

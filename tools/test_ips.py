@@ -73,7 +73,13 @@ def test_bps_edge_cases():
             (t / 'src.bin').write_bytes(src)
             grown = bytes(dst) + b'x' * 10      # Saturn Track 1 grows (PUYOSHOW.FLD moves to its end)
             (t / 'p.bps').write_bytes(bps.encode(src, grown))
-            helper = Path(__file__).resolve().with_name('patch.sh')
+            helper = t / 'patch.sh'
+            helper.write_bytes(make_ips._script('patch.sh'))
+            missing = 'perl() { return 1; }; python3() { return 1; }; . "$0"'
+            result = subprocess.run(['sh', '-c', missing, helper, 'src.bin', 'p.bps', 'out.bin'],
+                                    cwd=td, capture_output=True)
+            assert result.returncode and b'BPS patches require' in result.stderr, result.stderr
+            assert not (t / 'out.bin').exists() and not list(t.glob('*.cue'))
             # Also exercise a minimal Perl installation missing the required modules.
             fallback = 'perl() { return 1; }; python3() { "$PY" "$@"; }; . "$0"'
             for cmd in (['sh'], ['sh', '-c', fallback]):
@@ -370,7 +376,9 @@ def test_rom_ips():
             assert bps.header(Path(patch).read_bytes())[:3] == (502810560, 502810560, 0x45cdf1fa)
             helpers = [PS_PATCH] if POWERSHELL else []
             if shutil.which('sh'):
-                helpers.append(['sh', Path(__file__).resolve().with_name('patch.sh')])
+                helper = Path(td, 'patch.sh')
+                helper.write_bytes(make_ips._script('patch.sh'))
+                helpers.append(['sh', helper])
             for i, helper in enumerate(helpers):
                 out = Path(td, f'custom name {i}.bin')
                 subprocess.run([*helper, ps_bin.resolve(), patch, out], check=True)

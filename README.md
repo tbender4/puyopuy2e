@@ -14,7 +14,7 @@ built on [Zanac's `puyopuy2e` arcade translation](README_ARCADE.md).
 
 Download the latest IPS / BPS patch and helper scripts (`patch.sh` / `patch.ps1`) from
 [Releases](https://github.com/tbender4/puyopuy2e/releases). See each platform's guide for base
-dump CRCs, patching steps, and emulator notes:
+dump CRCs and patching steps:
 
 | Platform | Base ROM / Disc | Guide |
 |---|---|---|
@@ -64,7 +64,7 @@ The Arcade, Mega Drive, and Saturn builders accept `--logo`:
   - Mode select, pause, 2P rule select, Rule Editor, options, memory card dialogs, and the full Act Against AIDS message page
   - Skit signs/captions and the five-page PS1 ending staff roll (timed story skit and ending subtitles in progress)
 
-Technical notes on the game and tools: [docs/notes.md](docs/notes.md).
+Technical notes for [Arcade](docs/notes.md), [Saturn](docs/saturn.md), and [PlayStation](docs/ps1.md).
 
 ## Support
 

@@ -8,51 +8,6 @@ skits are redrawn in English.
 ![the title in BizHawk](screenshots/saturn/title_en.png)
 ![the 1P difficulty cards](screenshots/saturn/difficulty_en.png)
 
-## Base disc
-
-A raw `.bin`/`.cue` dump with two tracks; only Track 1 is changed:
-
-| File | Size | CRC32 |
-|---|---|---|
-| `PUYO_PUYO_TSU____ (Track 1).bin` | 606,498,480 | `3f966f9d` |
-| `PUYO_PUYO_TSU____ (Track 2).bin` | 1,764,000 | |
-
-## Patch
-
-Each [release](https://github.com/tbender4/puyopuy2e/releases) has
-`puyopuy2e-saturn-vX.Y.bps` (X.Y: the version number) and a patcher for convenience.
-
-### Linux/macOS
-```sh
-./patch.sh "PUYO_PUYO_TSU____ (Track 1).bin" puyopuy2e-saturn-vX.Y.bps
-```
-
-### Windows
-```powershell
-powershell -ExecutionPolicy Bypass -File .\patch.ps1 "PUYO_PUYO_TSU____ (Track 1).bin" puyopuy2e-saturn-vX.Y.bps
-```
-
-Both write `Puyo Puyo 2 (English) (Track 1).bin` and `Puyo Puyo 2 (English).cue` next to
-the original.
-
-A BPS-capable patcher works as well.
-
-## Build From Source
-
-A Python script is available:
-
-```sh
-python3 make_puyopuy2e_saturn.py ["PUYO_PUYO_TSU____ (Track 1).bin" | FOLDER] [OUT_DIR]
-```
-
-The default input is `saturn/` (the `.cue` and Track 2 must sit next to Track 1) and the
-default output `dist/saturn/`.
-
-### Options
-- `--logo` picks the title logo as for the other versions (`no-red-puyos` default, `with-red-puyos`, `original`).
-- `--region` sets the `IP.BIN` region letters from `JTUBKAEL` (default: `JTUBKAEL`, region-free).
-- `--fast` overlays onto an existing output Track 1 instead of copying 606 MB.
-
 ## What is translated
 
 ### Shared with the arcade, Mega Drive, and PlayStation versions
@@ -100,6 +55,75 @@ All endings are subtitled on the bottom like `SUBTITLES` mode.
 
 A bulk of the translations are from Domino054's [translated cutscene videos](https://youtu.be/aKZwf3sSVWM). Thank you for graciously permitting its use!
 
+## Base disc
+
+A raw `.bin`/`.cue` dump with two tracks; only Track 1 is changed:
+
+| File | Size | CRC32 |
+|---|---|---|
+| `PUYO_PUYO_TSU____ (Track 1).bin` | 606,498,480 | `3f966f9d` |
+| `PUYO_PUYO_TSU____ (Track 2).bin` | 1,764,000 | |
+
+## Patch
+
+Each [release](https://github.com/tbender4/puyopuy2e/releases) has
+`puyopuy2e-saturn-vX.Y.bps` (X.Y: the version number) and a patcher for convenience.
+
+### Linux/macOS
+```sh
+./patch.sh "PUYO_PUYO_TSU____ (Track 1).bin" puyopuy2e-saturn-vX.Y.bps
+```
+
+### Windows
+```powershell
+powershell -ExecutionPolicy Bypass -File .\patch.ps1 "PUYO_PUYO_TSU____ (Track 1).bin" puyopuy2e-saturn-vX.Y.bps
+```
+
+Both write `Puyo Puyo 2 (English) (Track 1).bin` and `Puyo Puyo 2 (English).cue` next to
+the original. Open the new `.cue` in your emulator. If you patch into another
+folder, copy Track 2 beside the new cue sheet.
+
+A BPS-capable patcher works as well.
+
+## Build From Source
+
+A Python script is available (see [technical notes](docs/saturn.md)).
+
+```sh
+python3 make_puyopuy2e_saturn.py ["PUYO_PUYO_TSU____ (Track 1).bin" | FOLDER] [OUT_DIR]
+```
+
+The default input is `saturn/` (the `.cue` and Track 2 must sit next to Track 1) and the
+default output `dist/saturn/`. The builder copies Track 2 into the output folder.
+
+### Options
+- `--logo` picks the title logo as for the other versions (`no-red-puyos` default, `with-red-puyos`, `original`).
+- `--region` sets the `IP.BIN` region letters from `JTUBKAEL` (default: `JTUBKAEL`, region-free).
+- `--fast` overlays onto an existing output Track 1 instead of copying 606 MB.
+
+### Generate the release patch
+
+With the original Track 1 BIN in `saturn/`, run this from the repository root.
+
+```sh
+python3 make_ips.py --no-arcade --no-md --no-ps1 --out dist/patches
+```
+
+The output folder contains `puyopuy2e-saturn.bps`, both patchers, the font license and `SHA256SUMS.txt`.
+
+- Use `--saturn PATH` for a BIN outside `saturn/`.
+- Repeat `--logo` to build multiple variants. All Saturn release patches are region-free.
+- For multi-platform builds, `--roms-dir` sets the parent of `saturn/`. Use `--no-saturn` to skip Saturn.
+
+## Test
+
+```sh
+python3 tools/test_saturn.py
+```
+
+Put Track 1 in `saturn/` for the disc tests. The optional Mega Drive comparison
+uses the v1.1 ROM in the repository root. [Test coverage](docs/saturn.md#tests)
+
 ## Screenshots
 
 | | Original | English |
@@ -118,3 +142,11 @@ A bulk of the translations are from Domino054's [translated cutscene videos](htt
 | Skit subtitles: `SPEAKER` | ![](screenshots/saturn/skit_jp.png) | ![](screenshots/saturn/skit_speaker_en.png) |
 | Tutorial | ![](screenshots/saturn/tutorial_jp.png) | ![](screenshots/saturn/tutorial_en.png) |
 | Staff roll | ![](screenshots/saturn/credits_jp.png) | ![](screenshots/saturn/credits_en.png) |
+
+## Credits
+
+- Zanac (Vanni Brutto) translated the arcade game. thomasbender (tbender4) made the console ports.
+- Character names follow J2e Translations’ English version of *Super Puyo Puyo 2*.
+- Staff names follow the [MobyGames Saturn credits](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/sega-saturn/).
+- The 8×16 and 6×12 fonts are [Spleen](https://github.com/fcambus/spleen) by Frederic Cambus ([BSD 2-clause license](font/LICENSE-spleen)).
+- [Project credits and license](README.md#credits-and-license)

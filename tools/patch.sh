@@ -131,6 +131,14 @@ apply_bps() {
     bps="$2"
     dst="$3"
     label="$4"
+    if perl -MCompress::Zlib -Mautodie -e 1 2>/dev/null; then
+        engine=perl
+    elif python3 -c 'import zlib' 2>/dev/null; then
+        engine=python3
+    else
+        echo "BPS patches require Python 3 with zlib or Perl with Compress::Zlib and autodie." >&2
+        exit 1
+    fi
     ops=$(od -An -tu1 -v "$bps" | awk '
         function varint(   d, s, x) {
             d = 0; s = 1
@@ -169,22 +177,7 @@ apply_bps() {
     crc_src=$(echo "$crcs" | awk '{print $2}')
     crc_dst=$(echo "$crcs" | awk '{print $3}')
     crc_bps=$(echo "$crcs" | awk '{print $4}')
-    if perl -MCompress::Zlib -Mautodie -e 1 2>/dev/null; then
-        engine=perl
-    elif python3 -c 'import zlib' 2>/dev/null; then
-        engine=python3
-    else
-        engine=dd
-    fi
-    if [ "$engine" = dd ]; then
-        echo "No Perl or Python CRC32 support: checking the base disc with cksum only" >&2
-        if [ "$crc_src" = 1171124730 ]; then  # 0x45cdf1fa
-            check_base "$src" "1448832581 502810560" "$label"
-        else
-            check_base "$src" "744555374 606498480" "$label"
-        fi
-        crc_dst=""
-    elif [ "$(head -c $(($(wc -c < "$bps") - 4)) "$bps" | crc32_of)" != "$crc_bps" ]; then
+    if [ "$(head -c $(($(wc -c < "$bps") - 4)) "$bps" | crc32_of)" != "$crc_bps" ]; then
         echo "$bps is corrupt (patch CRC32 mismatch)" >&2; exit 1
     elif [ "$(crc32_of < "$src")" != "$crc_src" ]; then
         echo "$label is not the expected base disc (need CRC32 $(printf %08x "$crc_src"))" >&2; exit 1
@@ -205,7 +198,7 @@ apply_bps() {
                 print $out $bytes or die $!;
             }
         ' "$bps" "$dst"
-    elif [ "$engine" = python3 ]; then
+    else
         printf '%s\n' "$ops" | python3 -c '
 import sys
 with open(sys.argv[1], "rb") as patch, open(sys.argv[2], "r+b") as out:
@@ -216,12 +209,8 @@ with open(sys.argv[1], "rb") as patch, open(sys.argv[2], "r+b") as out:
             out.seek(pos)
             out.write(patch.read(size))
 ' "$bps" "$dst"
-    else
-        printf '%s\n' "$ops" | grep '^D' | while read -r op a b c; do
-            dd if="$bps" of="$dst" bs=1 skip="$b" seek="$a" count="$c" conv=notrunc 2>/dev/null
-        done
     fi
-    if [ -n "$crc_dst" ] && [ "$(crc32_of < "$dst")" != "$crc_dst" ]; then
+    if [ "$(crc32_of < "$dst")" != "$crc_dst" ]; then
         rm -f -- "$dst"
         echo "Patched disc does not match the BPS target CRC32" >&2; exit 1
     fi
