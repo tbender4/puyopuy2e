@@ -137,12 +137,13 @@ def entry(arc, k):
     return decompress(arc[off:off + size])
 
 
-def repack(arc, new):
+def repack(arc, new, max_size=None):
     """the archive with the entries in new ({index: decompressed bytes}) recompressed, the others as they are,
-    padded to the original size (the files sit back to back on the disc)"""
+    padded to the original size (or kept at its new length when max_size allows growth within existing sectors)"""
     parts = [arc[e[0]:e[0] + e[1]] if e else None for e in entries(arc)]
     for k, raw in new.items():
         parts[k] = compress(raw)
     out = build(parts)
-    assert len(out) <= len(arc), 'archive grows by %d bytes' % (len(out) - len(arc))
-    return out + bytes(len(arc) - len(out))
+    limit = len(arc) if max_size is None else max_size
+    assert len(out) <= limit, 'archive grows by %d bytes' % (len(out) - limit)
+    return out + bytes(max(0, len(arc) - len(out)))

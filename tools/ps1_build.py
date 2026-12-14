@@ -52,8 +52,7 @@ ARCHIVE_SCREENS = {'GM/MENU.DAT': ((0, ps1_screens.pick_rival, None),
                                    (24, lambda p, t: ps1_screens.tutorial_here(p, t, 0, ((56, 16),)), None),
                                    (26, lambda p, t: ps1_screens.tutorial_here(p, t, 2, ((24, 40), (88, 24))), None),
                                    (28, ps1_screens.tutorial_allclear, None)),
-                   'GM/GAME.DAT': ((0, ps1_screens.PAUSE, None),),
-                   'OP/END.DAT': ((0, ps1_screens.end_bad_top, None), (2, ps1_screens.end_bad_tower, None))}
+                   'GM/GAME.DAT': ((0, ps1_screens.PAUSE, None),)}
 ARCHIVE_SPRITES = {'GM/MENU.DAT': ((4, lambda d: ps1_screens.here(d, 3, 3, 0xa)),     # Nomi portraits: tower,
                                    (8, lambda d: ps1_screens.here(d, 9, 7, 0xc)),     # Tsuu select palette
                                    (9, ps1_screens.start), (22, ps1_screens.rule_select),
@@ -204,6 +203,12 @@ def build(src_bin):
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
         screens[ps1_screens.EFFECT01] = ps1_screens.thirty_minutes(ps1_iso.read_file(f, ps1_screens.EFFECT01, entries))
         screens['GM/ALLFACE.DAT'] =ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
+        end = ps1_iso.read_file(f, 'OP/END.DAT', entries)
+        ep, et = ps1_lz.entry(end, 2), ps1_lz.entry(end, 3)
+        fg = ps1_screens.map_img(ps1_lz.entry(end, 0), ps1_lz.entry(end, 1), 0)
+        ep, et = ps1_screens.apply(ep, et, ps1_screens.end_bad_tower(ep, et, fg), None)
+        screens['OP/END.DAT'] = ps1_lz.repack(end, {2: ep, 3: et},
+                                              max_size=entries['OP/END.DAT']['sectors'] * ps1_iso.SECTOR_USER)
         fld = ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)
         show_ents = ps1_screens.show_unpack(fld)
         ps1_credits.apply_ents(show_ents)

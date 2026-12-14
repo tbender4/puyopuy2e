@@ -942,51 +942,15 @@ def title_logo(spr):
     return bytes(d)
 
 
-def _end_title(img, text, cx, y0, scale, fill, shade, edge):
-    m = skit_art.text_mask(text, 1)
-    x0 = cx - len(m[0]) * scale // 2
-    layer = [[0] * len(img[0]) for _ in img]
-    for y, row in enumerate(m):
-        for x, v in enumerate(row):
-            if v:
-                c = shade if y >= 9 else fill
-                for dy in range(scale):
-                    layer[y0 + y * scale + dy][x0 + x * scale:x0 + (x + 1) * scale] = [c] * scale
-    out = labels.ring(layer, edge, {fill, shade})
-    if scale >= 2:
-        out = labels.ring(out, edge, {fill, shade, edge})
-    for y, row in enumerate(out):
-        for x, v in enumerate(row):
-            if v:
-                img[y][x] = v
-
-
-def end_bad_top(pat, tbl):
-    """OP/END.DAT 0/1 (Normal bad end): てっぺん / ぺっ / おしまい -> THE TOP / PTOO! / THE END"""
+def end_bad_tower(pat, tbl, fg):
+    """OP/END.DAT 2/3 (Normal bad end): keep all original art on both layers; caption-translate
+    めざせ頂上（てっぺん）サタン様 / ぺっ / おしまい in the free sky and horizon space.
+    Background pixels hidden behind the static foreground layer are cleared to sky blue for tile/LZ room."""
     old = map_img(pat, tbl, 0)
-    new = [r[:] for r in old]
-    for x0, x1, y0, y1 in ((148, 224, 12, 42), (192, 295, 136, 182), (200, 295, 128, 136),
-                           (214, 295, 114, 128), (110, 215, 182, 218)):
-        for y in range(y0, y1):
-            new[y][x0:x1] = [0] * (x1 - x0)
-    _end_title(new, 'THE TOP', 190, 20, 1, 13, 13, 1)
-    _end_title(new, 'PTOO!', 250, 138, 2, 13, 13, 1)
-    _end_title(new, 'THE END', 164, 192, 1, 8, 4, 1)
-    return [changed_cells(old, new)]
-
-
-def end_bad_tower(pat, tbl):
-    """OP/END.DAT 2/3 (Normal bad end): めざせ頂上サタン様 -> TO THE TOP / LORD SATAN!"""
-    old = map_img(pat, tbl, 0)
-    new = [r[:] for r in old]
-    for y in range(131):
-        for x in range(320):
-            if new[y][x] in (13, 14) or (
-                new[y][x] == 1 and not any(0 <= y + dy < 224 and 0 <= x + dx < 320 and old[y + dy][x + dx] in (2, 3, 4)
-                                           for dy in range(-2, 3) for dx in range(-2, 3))):
-                new[y][x] = 7
-    _end_title(new, 'TO THE TOP', 160, 26, 2, 14, 13, 1)
-    _end_title(new, 'LORD SATAN!', 160, 72, 2, 14, 13, 1)
+    new = [[7 if y < 160 and fg[y][x] else old[y][x] for x in range(320)] for y in range(224)]
+    for text, x0, y0 in (('AIM FOR THE TOP!', 234, 8), ('TO LORD SATAN!', 237, 20),
+                         ('PTOO!', 224, 181), ('THE END', 140, 179)):
+        skit_art._word(new, text, x0, y0, 12, True)
     return [changed_cells(old, new)]
 
 

@@ -58,6 +58,8 @@ allowed = {ps1_iso.LICENSE_LBA, *range(movie_subs.FIRST_SECTOR, movie_subs.FIRST
 for name in repl:
     e = entries[name]
     allowed |= set(range(e['lba'], e['lba'] + e['sectors']))
+    if len(repl[name]) != e['size']:
+        allowed.add(e['dir'][0])
 with tempfile.TemporaryDirectory() as tmp:
     out = os.path.join(tmp, 'out.bin')
     builder.build_bin(src, out)
