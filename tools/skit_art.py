@@ -177,8 +177,8 @@ def schezo_img(old, word, style=None, with_note=False):
 SIGN_WORDS = {
     15: {10: ('GULP!', 9, 'above', False, 0)},                          # Draco: ぎくっ
     61: {24: ('DONK!', 9, (16, 0), False, 0)},                          # Nasu Grave: どぎゃん (empty rows above it)
-    73: {33: ('UNDEFEATED', 13, 'below', True, 0),                      # Lycanthrope: 全勝 (all wins)
-         34: ('GUTS!', 9, 'below', True, -12)},                         # ガッツ: left, clear of the wolf's head
+    73: {33: ('NOT AT ALL', 13, 'below', True, 0),                      # Lycanthrope: 全然 (Arle: "Not at all.")
+         34: ('ACK!', 9, 'below', True, -12)},                          # グサッ: left, clear of the wolf's head
     91: {49: ('WAAAH!', 15, 'above', True, 0), 50: ('WAAAH!', 15, 'above', True, 0)},     # Rulue: うわーん
 }
 SIGN_GAP = 2            # px between the kana and the word's edge
