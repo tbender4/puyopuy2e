@@ -144,7 +144,7 @@ def build(prog, logo_mode=logo.DEFAULT_MODE):
     prog[new:new + size] = prog[old:i] + entry + b'\xff\xff' + packed
     prog[old:i + 2] = b'\xff' * (i + 2 - old)
     struct.pack_into('>H', prog, menu_lists + 6, new & 0xffff)
-    at = menu_credits.apply(prog, 0x2882, 0xf4, b'1', at, DATA_END, row=24)   # beside the help lines
+    at = menu_credits.apply(prog, 0x2882, 0xf4, at, DATA_END, 'md', row=25)   # beside the help lines
     print('MD extra data total: %d bytes (ends at 0x%06x)' % (at - DATA_AT, at))
     streams.write()
     update_md_checksum(prog)

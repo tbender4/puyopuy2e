@@ -193,24 +193,32 @@ def test_number_versions():
             z.writestr('patch.sh', script)
         return buf.getvalue()
 
-    def release_of(files):
+    def release_of(files, vers=None):
         with tempfile.TemporaryDirectory() as td:
             for name, data in files.items():
                 (Path(td) / name).write_bytes(data)
-            vers = release.number_versions(td, prev[0])
+            v = release.number_versions(td, prev[0], vers or v_map)
             new = release.new_files(td, prev[0])
             prev[0] = {f.name: f.read_bytes() for f in Path(td).iterdir() if f.name != release.SUMS}
-            return vers, sorted(f.name for f in Path(td).iterdir()), new
+            return v, sorted(f.name for f in Path(td).iterdir()), new
 
+    v_map = {'arcade': 'v1.0', 'md': 'v1.0', 'saturn': 'v1.0', 'ps1': 'v1.0'}
     build = {'puyopuy2e-arcade-ips.zip': arcade(b'A'), 'puyopuy2e-md.ips': b'M',
              'puyopuy2e-saturn.bps': b'S', 'patch.sh': b'sh'}
-    # a prior RC release promotes cleanly to v1.0 across all platforms
+    # a prior RC release promotes cleanly to the configured versions across all platforms
     prev = [{'puyopuy2e-arcade-rc3-ips.zip': arcade(b'A'), 'puyopuy2e-md-rc2.ips': b'M',
              'puyopuy2e-saturn-rc4.bps': b'S'}]
     vers, names, _ = release_of(build)
     assert vers == {'arcade': ('v1.0', True), 'md': ('v1.0', True), 'saturn': ('v1.0', True)}, vers
     assert names == [release.SUMS, 'patch.sh', 'puyopuy2e-arcade-v1.0-ips.zip',
                      'puyopuy2e-md-v1.0.ips', 'puyopuy2e-saturn-v1.0.bps'], names
+    # changing a platform's patch without bumping its version is rejected
+    try:
+        release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2'}))
+        raise AssertionError('accepted unbumped patch change')
+    except SystemExit as e:
+        assert 'saturn' in str(e) and 'v1.0' in str(e)
+    v_map['saturn'] = 'v1.1'
     vers, _, new = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2'}))
     assert vers == {'arcade': ('v1.0', False), 'md': ('v1.0', False), 'saturn': ('v1.1', True)}, vers
     assert new == ['puyopuy2e-saturn-v1.1.bps'], new
@@ -221,14 +229,17 @@ def test_number_versions():
                                              'puyopuy2e-arcade-ips.zip': arcade(b'A', b'sh2')}))
     assert not any(changed for _, changed in vers.values()), vers
     assert new == ['patch.sh', 'puyopuy2e-arcade-v1.0-ips.zip'], new
+    v_map['arcade'] = 'v1.1'
     vers, _, _ = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'puyopuy2e-arcade-ips.zip': arcade(b'A2')}))
     assert vers['arcade'] == ('v1.1', True) and not vers['saturn'][1], vers
+    v_map['md'] = 'v1.1'
     vers, names, _ = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2', 'puyopuy2e-arcade-ips.zip': arcade(b'A2'),
                                                'puyopuy2e-md-with-red-puyos.ips': b'W'}))
     assert vers['md'] == ('v1.1', True) and 'puyopuy2e-md-v1.1-with-red-puyos.ips' in names, (vers, names)
     prev = [{}]
     vers, names, _ = release_of({'puyopuy2e-ps1.bps': b'P'})
     assert vers == {'ps1': ('v1.0', True)} and 'puyopuy2e-ps1-v1.0.bps' in names
+    v_map['ps1'] = 'v1.1'
     vers, _, _ = release_of({'puyopuy2e-ps1.bps': b'P2'})
     assert vers == {'ps1': ('v1.1', True)}
     vers, _, new = release_of({'puyopuy2e-ps1.bps': b'P2'})
@@ -239,10 +250,14 @@ def test_number_versions():
             raise AssertionError('included ' + name)
         except SystemExit as e:
             assert name in str(e)
-    # 1.9 increments to 1.10 (minor version number, not decimal)
-    prev = [{'puyopuy2e-md-v1.9.ips': b'M9'}]
-    vers, names, _ = release_of({'puyopuy2e-md.ips': b'M10'})
-    assert vers == {'md': ('v1.10', True)} and 'puyopuy2e-md-v1.10.ips' in names, (vers, names)
+    # default vers comes from tools/versions.py (v1.1 for all four platforms)
+    prev = [{}]
+    with tempfile.TemporaryDirectory() as td:
+        for name, data in {'puyopuy2e-arcade-ips.zip': arcade(b'A'), 'puyopuy2e-md.ips': b'M',
+                           'puyopuy2e-saturn.bps': b'S', 'puyopuy2e-ps1.bps': b'P'}.items():
+            (Path(td) / name).write_bytes(data)
+        vers = release.number_versions(td, prev[0])
+        assert all(v == (release.versions.VERSIONS[p], True) for p, v in vers.items()), vers
     print('PASS per-platform version numbering')
 
 

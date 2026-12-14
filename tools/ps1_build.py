@@ -5,7 +5,7 @@ spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Sple
 the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites, the level select and save data screens, the tower wallpaper (GM/MENU.DAT), the THIRTY MINUTES LATER banner (EF/EFFECT01.SPR) and the cutscene subtitles (tools/ps1_subs.py)."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
-import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs, script_en, text
+import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs, script_en, text, versions
 from subtitles import STORY_VALUES
 from subtitles_ps1 import SUBTITLES
 
@@ -31,9 +31,9 @@ ENGINE = (
 TUT_REFS = ((0x2ba9c, 0x8002c466), (0x2c004, 0x8002c762))
 TUT_AT, TUT_END = 0xbb3c, 0xcc64
 
-# Credits (menu_credits) on OPTION 1 and 2, rows 24-26 from column 28 (below the AAA message, beside PAGE
+# Credits (menu_credits) on OPTION 1 and 2, rows 23-26 from column 28 (version above handles, beside PAGE
 # UP/DOWN). The pages' line lists (8 bytes: 0, palette, column, row, string) draw full-width lines through
-# 0x80055158, which maps bytes 'e' 'f' 'g' to glyphs 0x94-0x96, free in SFONT.DAT (a 240x16 4 bpp image
+# 0x80055158, which maps bytes 'e' 'f' 'g' 'h' to glyphs 0x94-0x97, free in SFONT.DAT (a 240x16 4 bpp image
 # after its size; glyph c at x (c & 0x1f) * 8, y (c >> 7) * 8). The screen is not cleared between pages,
 # so the credits go into copies of those full-width lines; '%0' switches to palette 0 (PAGE UP/DOWN are 1).
 SFONT = 'OPT/SFONT.DAT'
@@ -117,29 +117,34 @@ def apply_text(exe, font_size):
 
 
 def apply_credits(exe, sfont, at):
-    """the icons into SFONT.DAT, the credit lines at `at` (exe offset); returns the new SFONT.DAT and the
-    offset after the lines"""
+    """the icons and '.' into SFONT.DAT, the credit lines at `at` (exe offset); returns the new SFONT.DAT
+    and the offset after the lines"""
     img = bytearray(sfont)
-    for k, icon in enumerate(menu_credits.ICONS):
+    glyphs = (*menu_credits.ICONS, menu_credits.DOT)
+    for k, icon in enumerate(glyphs):
         x0 = (0x94 + k & 0x1f) * 8
         for y, row in enumerate(menu_credits.pixels(icon, CREDIT_RED if k == 2 else menu_credits.FILL)):
             o = 4 + (8 + y) * 120 + x0 // 2
             assert not any(img[o:o + 4]), 'SFONT.DAT glyph 0x%x is in use' % (0x94 + k)
             img[o:o + 4] = bytes(row[x] | row[x + 1] << 4 for x in range(0, 8, 2))
-    n = 0
+    ver = versions.VERSIONS['ps1'].upper().replace('.', 'h').encode('ascii').ljust(10)
+    tags = (ver, *(b'efg'[k:k + 1] + h.ljust(9) for k, h in enumerate(menu_credits.HANDLES)))
+    seen, n = {}, 0
     for lst in OPTION_LISTS:
         for e in range(lst, exe.index(b'\xff\xff\xff\xff', lst), 8):
-            k = exe[e + 3] - CREDIT_ROW
-            if 0 <= k < 3:
+            k = exe[e + 3] - (CREDIT_ROW - 1)
+            if 0 <= k < 4:
                 src = struct.unpack_from('<I', exe, e + 4)[0] - RAM
                 line = bytes(exe[src:src + 36])
                 assert line[CREDIT_COL - 2:] == b' ' * 10, 'OPTION line at 0x%x is not free from column 28' % src
-                new = line[:CREDIT_COL - 2] + b'%0' + b'efg'[k:k + 1] + menu_credits.HANDLES[k].ljust(9) + b'\0'
-                assert at + len(new) <= TUT_END, 'credit lines: no room'
-                exe[at:at + len(new)] = new
-                struct.pack_into('<I', exe, e + 4, RAM + at)
-                at, n = at + len(new), n + 1
-    assert n == 6, 'expected rows 24-26 on both OPTION pages'
+                new = line[:CREDIT_COL - 2] + b'%0' + tags[k] + b'\0'
+                if new not in seen:
+                    assert at + len(new) <= TUT_END, 'credit lines: no room'
+                    exe[at:at + len(new)] = new
+                    seen[new], at = at, at + len(new)
+                struct.pack_into('<I', exe, e + 4, RAM + seen[new])
+                n += 1
+    assert n == 8, 'expected rows 23-26 on both OPTION pages'
     return bytes(img), at
 
 

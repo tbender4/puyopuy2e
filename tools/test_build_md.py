@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as td:
     result = subprocess.run([sys.executable, make_puyopuy2e_md.__file__, src, alias], capture_output=True)
     assert result.returncode and b'refusing to overwrite' in result.stderr and open(src, 'rb').read() == orig
 
-EXPECTED = {'original': 0x0465d1ee, 'no-red-puyos': 0x407b8784, 'with-red-puyos': 0xf90151c8}
+EXPECTED = {'original': 0x3191f3a5, 'no-red-puyos': 0xb0922d31, 'with-red-puyos': 0x86aea9d1}
 for mode in logo.MODES:
     out = bytes(md_build.build(orig, mode))
     assert len(out) == len(orig)

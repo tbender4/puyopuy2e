@@ -58,7 +58,7 @@ def build(prog, logo_mode=logo.DEFAULT_MODE):
     bars = streams.get(0x8cab7)
     assert len(bars) == 0x18 * gfx.TILE
     bars += menu_credits.tiles()
-    end = menu_credits.apply(prog, 0x2b2c, 0x98, b'0', end, text.TEXT_END)
+    end = menu_credits.apply(prog, 0x2b2c, 0x98, end, text.TEXT_END, 'arcade')
     streams.write()
     update_checksums(prog)
     return prog

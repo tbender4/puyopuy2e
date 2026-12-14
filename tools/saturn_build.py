@@ -10,7 +10,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'font'))
 sys.path.insert(0, os.path.join(ROOT, 'text'))
-import font, game_arts, gfx, labels, levels, logo, md_screens, menu_credits, saturn_arch, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui, script_en, text, titles
+import font, game_arts, gfx, labels, levels, logo, md_screens, menu_credits, saturn_arch, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui, script_en, text, titles, versions
 from subtitles import STORY_VALUES
 
 RAM_BASE = 0x06008000
@@ -366,43 +366,47 @@ def _apply_story_demo(prog):
     return records + len(recs)
 
 
-# Credits on OPTION 1 and OPTION 2 (menu_credits), beside the help lines (rows 24-26) in palette 0 at
-# column 28 (the plane is not cleared between pages; the pages' padded lines cover columns 2-37). The last
-# six entries of each page's line list (blank 21, PAGE UP/DOWN 22, blank 23, help 24, blank 25, help 26)
-# become PAGE UP/DOWN, the two help lines and the three credits, so the credits are drawn after the padded
-# help lines (rows 21/23/25 stay blank without their entries). Bytes x y z draw tiles base + 65..67 =
-# H_PUYODT chunk 51 tiles 1-3 (the Sound Test video titles, loaded with the OPTION pages), which move to
-# its unused tiles 76-78.
-CREDIT_TAILS = (0x0607981C, 0x06079B5C)                 # OPTION 1, OPTION 2
+# Credits on OPTION 1 and OPTION 2 (menu_credits), version on row 23 above the handles on rows 24-26 in
+# palette 0 at column 28 (the plane is not cleared between pages; the pages' padded lines cover columns 2-37).
+# The last eight entries of each page's line list (blank 19, item 20, blank 21, PAGE UP/DOWN 22, blank 23,
+# help 24, blank 25, help 26) become item 20, PAGE UP/DOWN, the two help lines and the four credit lines, so
+# the credits are drawn after the padded lines (rows 19/21/23/25 stay blank without their entries). Bytes
+# x y z { draw tiles base + 65..68 = H_PUYODT chunk 51 tiles 1-4 (the Sound Test video titles, loaded with
+# the OPTION pages), which move to its unused tiles 75-78.
+CREDIT_TAILS = (0x0607980C, 0x06079B4C)                 # OPTION 1, OPTION 2
 CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 4          # palette 0: 4 red, 15 white, 1 black
-CREDIT_SPARE = 76
+CREDIT_SPARE = 75
 
 
 def _apply_credits(prog, hp, at):
     """at: the first free byte after the STORY DEMO records"""
     tiles, tmap = hp['chunks'][51], hp['chunks'][52]
-    spare = slice(CREDIT_SPARE * gfx.TILE, (CREDIT_SPARE + 3) * gfx.TILE)
-    assert not any(tiles[spare]), 'chunk 51 tiles 76-78 are in use'
-    tiles[spare] = tiles[gfx.TILE:4 * gfx.TILE]
+    spare = slice(CREDIT_SPARE * gfx.TILE, (CREDIT_SPARE + 4) * gfx.TILE)
+    assert not any(tiles[spare]), 'chunk 51 tiles 75-78 are in use'
+    tiles[spare] = tiles[gfx.TILE:5 * gfx.TILE]
     for i in range(0, len(tmap), 2):
         w = struct.unpack_from('>H', tmap, i)[0]
-        if 1 <= w <= 3:
+        if 1 <= w <= 4:
             struct.pack_into('>H', tmap, i, w - 1 + CREDIT_SPARE)
     for k, icon in enumerate(menu_credits.ICONS):
         gfx.tile_put(tiles, 1 + k, menu_credits.pixels(icon, CREDIT_RED if k == 2 else menu_credits.FILL))
+    gfx.tile_put(tiles, 4, menu_credits.pixels(menu_credits.DOT))
+    ver = versions.VERSIONS['saturn'].upper().replace('.', '{').encode('ascii')
+    strings = [(CREDIT_ROW - 1, ver + b'\0')]
+    strings += [(CREDIT_ROW + k, bytes([0x78 + k]) + h + b'\0') for k, h in enumerate(menu_credits.HANDLES)]
     lines = []
-    for k, handle in enumerate(menu_credits.HANDLES):
-        lines.append(bytes([0, 0, CREDIT_COL, CREDIT_ROW + k]) + struct.pack('>I', at))
-        s = bytes([0x78 + k]) + handle + b'\0'
+    for row, s in strings:
+        lines.append(bytes([0, 0, CREDIT_COL, row]) + struct.pack('>I', at))
         assert at + len(s) <= RAM_BASE + TEXT_PUT_END, 'credit strings: no room'
         prog[at - RAM_BASE:at - RAM_BASE + len(s)] = s
         at += len(s)
     for tail in CREDIT_TAILS:
         t = tail - RAM_BASE
-        old = [bytes(prog[t + 8 * i:t + 8 * i + 8]) for i in range(6)]
-        assert [e[:4].hex() for e in old] == ['00000215', '00000216', '00000217', '00010218', '00000219', '0001021a']
-        assert prog[t + 48] == 0xff, f'list at {tail:#x} does not end after the help lines'
-        prog[t:t + 48] = b''.join([old[1], old[3], old[5]] + lines)
+        old = [bytes(prog[t + 8 * i:t + 8 * i + 8]) for i in range(8)]
+        assert [e[:4].hex() for e in old] == [
+            '00000213', '00000214', '00000215', '00000216', '00000217', '00010218', '00000219', '0001021a']
+        assert prog[t + 64] == 0xff, f'list at {tail:#x} does not end after the help lines'
+        prog[t:t + 64] = b''.join([old[1], old[3], old[5], old[7]] + lines)
 
 
 def _apply_logo(prog, chunk, mode):

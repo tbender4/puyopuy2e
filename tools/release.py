@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """tools/release.py - Publish a directory of built IPS/BPS artifacts to GitHub Releases.
 
-Each platform's patches carry a version number (puyopuy2e-<platform>-vX.Y...) starting at v1.0
-that increments by .1 only when that platform's patches differ from the previous release's.
+Each platform's patches carry its version from tools/versions.py (puyopuy2e-<platform>-vX.Y...).
 Only the Python 3 standard library is used. Reads GITHUB_TOKEN from the environment."""
 import argparse, hashlib, io, json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
@@ -11,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
-import make_ips, make_puyopuy2e_md, make_puyopuy2e_saturn, make_puyopuy2e_ps1, romset
+import make_ips, make_puyopuy2e_md, make_puyopuy2e_saturn, make_puyopuy2e_ps1, romset, versions
 
 API_BASE = 'https://api.github.com'
 UPLOAD_BASE = 'https://uploads.github.com'
@@ -31,14 +30,14 @@ def patch_key(name, data):
                         for n in sorted(z.namelist()) if n.endswith('.ips'))
 
 
-def number_versions(dist, prev=None):
-    """Rename dist's patches to puyopuy2e-<platform>-vX.Y<rest> and rewrite SHA256SUMS.txt.
-    prev is the previous release's {asset name: bytes}; returns {platform: ('vX.Y', changed)}."""
+def number_versions(dist, prev=None, vers=versions.VERSIONS):
+    """Rename dist's patches to puyopuy2e-<platform>-<ver><rest> using `vers` and rewrite SHA256SUMS.txt.
+    prev is the previous release's {asset name: bytes}; returns {platform: (ver, changed)}."""
     prev_ver, prev_key = {}, {}
     for name, data in (prev or {}).items():
         m = PATCH_NAME.fullmatch(name)
         if m and m[2]:          # releases before versioned numbering (e.g. RC) count as no release
-            prev_ver[m[1]] = max(prev_ver.get(m[1], (0, 0)), (int(m[2]), int(m[3])))
+            prev_ver[m[1]] = f'v{m[2]}.{m[3]}'
             prev_key[m[1], m[4]] = patch_key(name, data)
     dist = Path(dist)
     patches = {}
@@ -53,12 +52,13 @@ def number_versions(dist, prev=None):
         patches.setdefault(m[1], []).append((f, m[4]))
     versions = {}
     for plat, items in patches.items():
+        ver = vers[plat]
         if plat not in prev_ver:
-            maj, minor, changed = 1, 0, True
+            changed = True
         else:
             changed = any(prev_key.get((plat, rest)) != patch_key(f.name, f.read_bytes()) for f, rest in items)
-            maj, minor = prev_ver[plat][0], prev_ver[plat][1] + changed
-        ver = f'v{maj}.{minor}'
+            if changed and ver == prev_ver[plat]:
+                raise SystemExit(f'{plat} patch changed without bumping {ver}')
         for f, rest in items:
             f.rename(dist / f'puyopuy2e-{plat}-{ver}{rest}')
         versions[plat] = (ver, changed)

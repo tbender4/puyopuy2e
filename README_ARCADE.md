@@ -242,8 +242,6 @@ Technical notes on the game: [docs/notes.md](docs/notes.md).
   cross-checked with the [raido.moe](http://raido.moe/staff/md/md_puyo_puyo_2.html) staff
   pages and [VGMdb](https://vgmdb.net/product/13206).
 - Mega Drive, Saturn, and PlayStation ports: thomasbender (tbender4).
-- Saturn skit subtitles: wording starts from Domino054's
-  [translated cutscene videos](https://youtu.be/aKZwf3sSVWM).
 - Text fonts: [Spleen](https://github.com/fcambus/spleen) 8x16 and 6x12 by Frederic Cambus, BSD
   2-clause license (`font/LICENSE-spleen`).
 - Title logo: the "Puyo Puyo" lettering is cut from `assets/puyopuyo_logo.jpg`
