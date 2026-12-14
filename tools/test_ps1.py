@@ -20,6 +20,14 @@ import font, movie_subs, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_
 from cdrom import SECTOR_RAW
 from subtitles import lanes, STORY_VALUES
 
+# Two-byte copies can overlap, and only the short distance encoding saves a byte.
+assert ps1_lz.compress(b'aaa') == b'\x01a\x81'
+for distance in (31, 32):
+    raw = bytes(range(distance)) + b'\x00\x01'
+    packed = ps1_lz.compress(raw)
+    assert packed.endswith(b'\x9f' if distance == 31 else b'\x00\x01')
+    assert ps1_lz.decompress(packed) == raw
+
 # 0. the hook assembler (expected words checked against capstone); a register used right after its load raises
 a = ps1_mips.Asm(0x80062224)
 a.jal(0x8006fd38); a.jr('ra'); a.ori('v0', 'zero', 4); a.sltiu('v0', 'v0', 0x20)

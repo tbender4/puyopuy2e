@@ -93,14 +93,11 @@ def compress(data):
             t = _token(n, i - j)
             if t and n - len(t) > gain:
                 n_best, d_best, gain = n, i - j, n - len(t)
-        for d in range(1, min(i, 0xff) + 1):     # 2-byte matches the 3-byte chains miss
-            if gain >= 1:
-                break
-            if data[i - d:i - d + 2] == data[i:i + 2]:
-                n = 3 if data[i - d + 2:i - d + 3] == data[i + 2:i + 3] and i + 2 < len(data) else 2
-                t = _token(n, d)
-                if t and n - len(t) > gain:
-                    n_best, d_best, gain = n, d, n - len(t)
+        # Only distances 1..31 save space for two bytes. Allow overlap at distance 1.
+        if not gain and i + 2 <= len(data):
+            j = data.rfind(data[i:i + 2], max(0, i - 31), i + 1)
+            if j >= 0:
+                return 2, i - j
         return n_best, d_best
 
     while i < len(data):
