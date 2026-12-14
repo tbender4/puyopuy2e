@@ -39,7 +39,7 @@ TUT_AT, TUT_END = 0xbb3c, 0xcc64
 SFONT = 'OPT/SFONT.DAT'
 SCREENS = (('OPT/ERR', ps1_screens.ERR, None),     # memory card messages: white text
            ('OPT/EDIT', ps1_screens.EDIT, 1),   # rule editor: outlined text
-           ('OPT/AAA', ps1_screens.AAA, None),  # Act Against AIDS message page
+           ('OPT/AAA', ps1_screens.aaa, None),  # Act Against AIDS message page
            ('OP/LOGO1', ps1_screens.aids_card, None))  # Act Against AIDS attract card
 # {archive: (PAT entry, lines or a function of the original PAT and TBL giving them, outlines)}; the TBL is the
 # entry after its PAT

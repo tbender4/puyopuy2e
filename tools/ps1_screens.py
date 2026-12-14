@@ -6,9 +6,9 @@ TBL: u16 map count, u16 size, u16 word offsets (from the offset list); a map is 
 A cell may start at any even u, so text is drawn as strips of 8-px characters: a cell at u = 8k shows
 characters k and k+1 of a strip. The strips cover every character pair the English lines need, which fits
 far more text into the sheet than whole tiles would (same file sizes)."""
-import math, os, struct
+import os, struct
 from collections import Counter, defaultdict
-import font, gfx, labels, levels, logo, md_screens, png, skit_art, saturn_ui, titles
+import font, gfx, labels, levels, logo, md_screens, png, skit_art, saturn_ui, strokes, titles
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -64,30 +64,24 @@ EDIT = [[], [], [], [], [],                                                     
         [(112, 16, 'RULE EDITOR', 96), (32, 40, 'BACK', 48)] + _editor(64)]
 
 
-def title_img(text, width, height, x0, y0, fill):
-    """width x height: text in the capitals of font/title_font.py at twice their size, from (x0, y0)"""
-    img = [[0] * width for _ in range(height)]
-    for ch in text:
-        mask = labels.letter_mask(ch) if ch != ' ' else [[0] * 4] * 13     # the font's space is too narrow at 2x
-        for y, row in enumerate(mask):
-            for x, b in enumerate(row):
-                for dy in range(2):
-                    img[y0 + 2 * y + dy][x0 + 2 * x:x0 + 2 * x + 2] = [fill * b] * 2
-        x0 += 2 * len(mask[0]) + 2
-    assert x0 <= width, 'title too wide: %r' % text
-    return img
+def aaa_title():
+    """288x48 rounded anti-aliased header for OPT/AAA (CLUT ramp 6/7/8/10 matching AAAからのメッセージ)."""
+    cov = strokes.render_text_aa('A MESSAGE FROM AAA', 288, 48, 14.7, 26.5, 1.95, 2.2, 8.5, 12.5)
+    return [[6 if c >= 0.72 else 7 if c >= 0.46 else 8 if c >= 0.24 else 10 if c >= 0.12 else 0
+             for c in row] for row in cov]
 
 
 # Act Against AIDS message page (OPT/AAA): no official English exists; the slogan order is the page's (愛と勇気)
-AAA = [[(16, 0, title_img('A MESSAGE FROM AAA', 288, 48, 1, 12, 6), 288)] + [
-    (16, y, text, 296) for y, text in (
-        (104, 'AIDS is an illness like any other.'), (136, "You can't catch it just by touching."),
-        (168, 'Science has proven that.'), (200, "So don't be afraid."),
-        (232, 'If someone near you is infected,'), (264, 'be kind to them.'),
-        (296, 'Love and courage: the best vaccine!'), (328, 'Save the Earth with love and courage.'),
-        (392, 'Questions about AIDS:'), (424, 'Japan Foundation for AIDS Prevention'),
-        (456, 'PHONE: 0120-177-812'), (488, 'Monday to Friday,'), (520, '10 AM to 5 PM'),
-        (584, 'Compile supports AAA.'))]]
+def aaa(pat, tbl):
+    return [[(16, 0, aaa_title(), 288)] + [
+        (16, y, text, 296) for y, text in (
+            (104, 'AIDS is an illness like any other.'), (136, "You can't catch it just by touching."),
+            (168, 'Science has proven that.'), (200, "So don't be afraid."),
+            (232, 'If someone near you is infected,'), (264, 'be kind to them.'),
+            (296, 'Love and courage: the best vaccine!'), (328, 'Save the Earth with love and courage.'),
+            (392, 'Questions about AIDS:'), (424, 'Japan Foundation for AIDS Prevention'),
+            (456, 'PHONE: 0120-177-812'), (488, 'Monday to Friday,'), (520, '10 AM to 5 PM'),
+            (584, 'Compile supports AAA.'))]]
 
 
 def covered(x, y, text, w):
@@ -466,10 +460,9 @@ def record_modes(pat, tbl):
         old = map_img(pat, tbl, k)
         new = old[:8] + stone[8:24] + old[24:]          # rows 24-31 keep the frame's cracks
         img = labels.render(word, 128, 16, 0xc, 8, shine=0xf)
-        shift = 123 - max(x for row in img for x, v in enumerate(row) if v)     # the last ink column on 123
-        assert shift >= 0, word
+        shift = 111 - max(x for row in img for x, v in enumerate(row) if v)     # centre both while sharing PUYO tiles
         for y, row in enumerate(img):
-            row = ([0] * shift + row)[:128]
+            row = ([0] * shift + row)[:128] if shift >= 0 else (row[-shift:] + [0] * (-shift))[:128]
             new[8 + y] = [v or new[8 + y][x] for x, v in enumerate(row)]
         out.append(changed_cells(old, new))
     return out
@@ -977,54 +970,6 @@ _END_STRAIGHT = {
 }
 
 
-def _end_stroke(mask, pts, r):
-    """Exact continuous signed-distance rasterization to smooth rounded capsules (zero discrete stamp lips)."""
-    h, w, n, r2 = len(mask), len(mask[0]), len(pts), r * r
-    if n == 2:
-        poly = pts
-    else:
-        poly = []
-        for s in range(17):
-            t, u = s / 16.0, 1.0 - s / 16.0
-            if n == 3:
-                poly.append((u * u * pts[0][0] + 2 * u * t * pts[1][0] + t * t * pts[2][0],
-                             u * u * pts[0][1] + 2 * u * t * pts[1][1] + t * t * pts[2][1]))
-            else:
-                poly.append((u ** 3 * pts[0][0] + 3 * u * u * t * pts[1][0] + 3 * u * t * t * pts[2][0] + t ** 3 * pts[3][0],
-                             u ** 3 * pts[0][1] + 3 * u * u * t * pts[1][1] + 3 * u * t * t * pts[2][1] + t ** 3 * pts[3][1]))
-    segs = [(poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]) for i in range(len(poly) - 1)]
-    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
-    for py in range(max(0, int(math.floor(min(ys) - r - 1))), min(h, int(math.ceil(max(ys) + r + 1)) + 1)):
-        fy = py + 0.5
-        for px in range(max(0, int(math.floor(min(xs) - r - 1))), min(w, int(math.ceil(max(xs) + r + 1)) + 1)):
-            fx = px + 0.5
-            for ax, ay, bx, by in segs:
-                vx, vy = bx - ax, by - ay
-                l2 = vx * vx + vy * vy
-                t = 0.0 if l2 == 0.0 else max(0.0, min(1.0, ((fx - ax) * vx + (fy - ay) * vy) / l2))
-                if (fx - ax - t * vx) ** 2 + (fy - ay - t * vy) ** 2 <= r2:
-                    mask[py][px] = 1
-                    break
-
-
-def _clean_nubs(mask):
-    """Remove any isolated 1px nub (fill pixel with <= 1 cardinal neighbor)."""
-    h, w = len(mask), len(mask[0])
-    drop = [(x, y) for y in range(h) for x in range(w) if mask[y][x]
-            and sum(1 for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
-                    if 0 <= x + dx < w and 0 <= y + dy < h and mask[y + dy][x + dx]) <= 1]
-    for x, y in drop:
-        mask[y][x] = 0
-
-
-def _end_glyph(mask, ch, x, y, w, h, r, tilt=0.0, table=_END_BRUSH):
-    ca, sa = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
-    cx, cy = x + w * 0.5, y + h * 0.5
-    for stroke in table[ch]:
-        _end_stroke(mask, [((x + u * w - cx) * ca - (y + v * h - cy) * sa + cx,
-                            (x + u * w - cx) * sa + (y + v * h - cy) * ca + cy) for u, v in stroke], r)
-
-
 def end_bad_top(pat, tbl):
     """OP/END.DAT 0/1 (Normal bad end): remove てっぺん furigana, replace ぺっ -> glossy PTOO! behind Arle
     (zero Arle pixels touched) and おしまい -> rounded THE END with subtle corner anti-aliasing."""
@@ -1046,11 +991,11 @@ def end_bad_top(pat, tbl):
         new[y][x] = 0
     H, W = 224, 320
     pmask = [[0] * W for _ in range(H)]
-    for args in (('P', 196, 138, 17, 35, 3.6, -7), ('T', 215, 134, 16, 33, 3.4, -3),
-                 ('O', 233, 137, 17, 33, 3.6, 4), ('O', 252, 134, 17, 33, 3.6, -5),
-                 ('!', 273, 129, 9, 36, 3.3, 8)):
-        _end_glyph(pmask, *args)
-    _clean_nubs(pmask)
+    for ch, *rest in (('P', 196, 138, 17, 35, 3.6, -7), ('T', 215, 134, 16, 33, 3.4, -3),
+                      ('O', 233, 137, 17, 33, 3.6, 4), ('O', 252, 134, 17, 33, 3.6, -5),
+                      ('!', 273, 129, 9, 36, 3.3, 8)):
+        strokes.glyph(pmask, _END_BRUSH[ch], *rest)
+    strokes.clean_nubs(pmask)
     player = [[0] * W for _ in range(H)]
     for y in range(H):
         for x in range(W):
@@ -1062,7 +1007,7 @@ def end_bad_top(pat, tbl):
     gmask = [[0] * W for _ in range(H)]
     for pts in (((199, 145), (199, 152)), ((205, 140), (210, 141)), ((218, 136), (224, 135)),
                 ((236, 143), (239, 139), (244, 139)), ((255, 141), (258, 137), (263, 136)), ((278, 134), (277, 142))):
-        _end_stroke(gmask, pts, 0.7)
+        strokes.stroke(gmask, pts, 0.7)
     for y in range(H):
         for x in range(W):
             if gmask[y][x] and player[y][x] == 10:
@@ -1071,8 +1016,8 @@ def end_bad_top(pat, tbl):
                 new[y][x] = player[y][x]
     emask = [[0] * W for _ in range(H)]
     for ch, x in (('T', 108), ('H', 124), ('E', 140), ('E', 162), ('N', 177), ('D', 193)):
-        _end_glyph(emask, ch, x, 190, 12 if ch == 'E' else 13, 22, 2.3, 0, _END_STRAIGHT)
-    _clean_nubs(emask)
+        strokes.glyph(emask, _END_STRAIGHT[ch], x, 190, 12 if ch == 'E' else 13, 22, 2.3)
+    strokes.clean_nubs(emask)
     elayer = [[0] * W for _ in range(H)]
     for y in range(H):
         for x in range(W):
@@ -1100,7 +1045,7 @@ def end_bad_tower(pat, tbl):
                 new[y][x] = 7
     H, W = 224, 320
     mask = [[0] * W for _ in range(H)]
-    for args in (
+    for ch, *rest in (
         ('A', 9, 25, 22, 68, 2.5, -5), ('I', 35, 21, 10, 61, 2.5, -3), ('M', 49, 16, 27, 54, 2.5, -3),
         ('F', 83, 10, 16, 42, 2.3, -2), ('O', 102, 8, 17, 38, 2.3, 0), ('R', 123, 7, 16, 36, 2.3, -1),
         ('T', 149, 7, 16, 36, 2.3, 0), ('H', 168, 7, 16, 37, 2.3, 0), ('E', 188, 8, 15, 37, 2.3, 1),
@@ -1113,8 +1058,8 @@ def end_bad_tower(pat, tbl):
         ('T', 259, 87, 11, 26, 2.1, 2), ('a', 271, 88, 15, 27, 2.0, 3),
         ('N', 288, 90, 13, 27, 2.1, 4), ('!', 305, 91, 7, 27, 2.1, 6),
     ):
-        _end_glyph(mask, *args)
-    _clean_nubs(mask)
+        strokes.glyph(mask, _END_BRUSH[ch], *rest)
+    strokes.clean_nubs(mask)
     edge = [[0] * W for _ in range(H)]
     for y in range(H):
         for x in range(W):
