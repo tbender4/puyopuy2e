@@ -129,7 +129,6 @@ print(c)'
 apply_bps() {
     src="$1"
     bps="$2"
-    dst="$3"
     label="$4"
     if perl -MCompress::Zlib -Mautodie -e 1 2>/dev/null; then
         engine=perl
@@ -182,6 +181,9 @@ apply_bps() {
     elif [ "$(crc32_of < "$src")" != "$crc_src" ]; then
         echo "$label is not the expected base disc (need CRC32 $(printf %08x "$crc_src"))" >&2; exit 1
     fi
+    if [ -d "$3" ]; then echo "Choose an output file" >&2; exit 1; fi
+    dst=$(mktemp "$3.tmp.XXXXXX")
+    trap 'rm -f -- "$dst"' EXIT
     cp -- "$src" "$dst"
     # PS1 has tens of thousands of writes. Avoid starting dd for every one.
     if [ "$engine" = perl ]; then
@@ -211,9 +213,10 @@ with open(sys.argv[1], "rb") as patch, open(sys.argv[2], "r+b") as out:
 ' "$bps" "$dst"
     fi
     if [ "$(crc32_of < "$dst")" != "$crc_dst" ]; then
-        rm -f -- "$dst"
         echo "Patched disc does not match the BPS target CRC32" >&2; exit 1
     fi
+    mv -f -- "$dst" "$3"
+    trap - EXIT
 }
 
 ROM_ABS=$(abs_path "$ROM")
@@ -230,7 +233,7 @@ case "$PATCH_ABS" in
             OUT=${OUT:-"$ROM_DIR/Puyo Puyo 2 (English) (Track 1).bin"}
         fi
         OUT_ABS=$(abs_path "$OUT")
-        if [ "$OUT_ABS" = "$ROM_ABS" ]; then
+        if [ "$OUT_ABS" -ef "$ROM_ABS" ]; then
             echo "Refusing to overwrite input ROM: $ROM_ABS" >&2
             exit 1
         fi
@@ -239,7 +242,7 @@ case "$PATCH_ABS" in
                 *.[Bb][Ii][Nn]) CUE="${OUT_ABS%.*}.cue" ;;
                 *) echo "Choose a .bin output" >&2; exit 1 ;;
             esac
-            if [ "$CUE" = "$ROM_ABS" ]; then
+            if [ "$CUE" -ef "$ROM_ABS" ]; then
                 echo "Choose a separate .bin output" >&2; exit 1
             fi
             apply_bps "$ROM_ABS" "$PATCH_ABS" "$OUT_ABS" "$ROM"
@@ -271,7 +274,7 @@ case "$PATCH_ABS" in
             fi
         fi
         OUT_ABS=$(abs_path "$OUT")
-        if [ "$OUT_ABS" = "$ROM_ABS" ]; then
+        if [ "$OUT_ABS" -ef "$ROM_ABS" ]; then
             echo "Refusing to overwrite input ROM: $ROM_ABS" >&2
             exit 1
         fi
@@ -302,7 +305,7 @@ case "$PATCH_ABS" in
             OUT="$ROM_DIR/Puyo Puyo 2 (English) (v1.1).md"
         fi
         OUT_ABS=$(abs_path "$OUT")
-        if [ "$OUT_ABS" = "$ROM_ABS" ]; then
+        if [ "$OUT_ABS" -ef "$ROM_ABS" ]; then
             echo "Refusing to overwrite input ROM: $ROM_ABS" >&2
             exit 1
         fi

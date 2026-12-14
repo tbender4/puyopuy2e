@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stdlib-only self-test for the Mega Drive Puyo Puyo 2 English builder (blocks Pillow).
 usage: test_build_md.py [LINK_ROM]   (also checks the translation of a puyo2mdlink 4P link ROM)"""
-import os, struct, sys, zlib
+import os, struct, subprocess, sys, tempfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
@@ -22,6 +22,14 @@ ROM = os.path.join(ROOT, make_puyopuy2e_md.ORIG_NAME)
 if not os.path.exists(ROM):
     raise SystemExit('put %s in the repo root to run this test' % make_puyopuy2e_md.ORIG_NAME)
 orig = make_puyopuy2e_md.read_rom(ROM)
+
+with tempfile.TemporaryDirectory() as td:
+    src, alias = os.path.join(td, 'game.md'), os.path.join(td, 'alias.md')
+    with open(src, 'wb') as f:
+        f.write(orig)
+    os.link(src, alias)
+    result = subprocess.run([sys.executable, make_puyopuy2e_md.__file__, src, alias], capture_output=True)
+    assert result.returncode and b'refusing to overwrite' in result.stderr and open(src, 'rb').read() == orig
 
 EXPECTED = {'original': 0x0465d1ee, 'no-red-puyos': 0x407b8784, 'with-red-puyos': 0xf90151c8}
 for mode in logo.MODES:

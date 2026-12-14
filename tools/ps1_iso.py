@@ -13,7 +13,8 @@ US_LICENSE = b'          Licensed  by          Sony Computer Entertainment Amer 
 
 def encode_form1_sector(raw, user_data):
     """raw (2352-byte Form 1 sector) with its user data replaced and EDC/ECC recomputed"""
-    assert raw[18] & 0x20 == 0, 'not a Form 1 sector'
+    if len(raw) != SECTOR_RAW or raw[15] != 2 or raw[18] & 0x20 or len(user_data) != SECTOR_USER:
+        raise ValueError('Expected Mode 2 Form 1 sector with 2048 user bytes')
     buf = bytearray(raw)
     buf[DATA:DATA + SECTOR_USER] = user_data
     struct.pack_into('<I', buf, DATA + SECTOR_USER, edc(memoryview(buf)[16:DATA + SECTOR_USER]))
@@ -32,12 +33,19 @@ def _user(f, lba):
 def parse_iso(f):
     """{'DIR/NAME.EXT': {'lba', 'size', 'sectors'}} for every file of the image"""
     entries = {}
+    sectors = f.seek(0, os.SEEK_END) // SECTOR_RAW
+    seen = set()
 
     def walk(lba, size, path):
+        if lba in seen or lba + (size + SECTOR_USER - 1) // SECTOR_USER > sectors:
+            raise ValueError(f'Invalid ISO directory at sector {lba}')
+        seen.add(lba)
         for s in range((size + SECTOR_USER - 1) // SECTOR_USER):
             sec = _user(f, lba + s)
             i = 0
             while i < SECTOR_USER and sec[i]:
+                if sec[i] < 34 or i + sec[i] > len(sec) or 33 + sec[i + 32] > sec[i]:
+                    raise ValueError(f'Invalid directory record in sector {lba + s}')
                 n, flags, nl = sec[i], sec[i + 25], sec[i + 32]
                 name = sec[i + 33:i + 33 + nl]
                 elba, esize = struct.unpack_from('<I', sec, i + 2)[0], struct.unpack_from('<I', sec, i + 10)[0]
@@ -46,10 +54,16 @@ def parse_iso(f):
                     if flags & 2:
                         walk(elba, esize, full + '/')
                     else:
-                        entries[full] = {'lba': elba, 'size': esize, 'sectors': (esize + SECTOR_USER - 1) // SECTOR_USER}
+                        count = (esize + SECTOR_USER - 1) // SECTOR_USER
+                        if elba + count > sectors:
+                            raise ValueError(f'{full} extends past the end of the disc')
+                        entries[full] = {'lba': elba, 'size': esize, 'sectors': count}
                 i += n
 
-    root = _user(f, 16)[156:156 + 34]
+    pvd = _user(f, 16)
+    if pvd[:7] != b'\x01CD001\x01':
+        raise ValueError('Missing ISO-9660 volume descriptor in sector 16')
+    root = pvd[156:156 + 34]
     walk(struct.unpack_from('<I', root, 2)[0], struct.unpack_from('<I', root, 10)[0], '')
     return entries
 

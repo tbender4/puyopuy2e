@@ -11,15 +11,6 @@ from subtitles_en import SUBTITLES
 EFFECT_CAPTION = 3      # EFFECT.DAT part: the 64x15 30分経過 caption map (palette bank 1, colour 15)
 
 
-def _draw_scaled(img, mask, scale, x0, y0, colour):
-    """draw mask into img blown up scale times at (x0, y0)"""
-    for y, row in enumerate(mask):
-        for x, v in enumerate(row):
-            if v:
-                for dy in range(scale):
-                    img[y0 + y * scale + dy][x0 + x * scale:x0 + (x + 1) * scale] = [colour] * scale
-
-
 def _sprite_get(pixels, addr, w, h):
     return [[pixels[addr * 8 + (y * w + x) // 2] >> (4 if x % 2 == 0 else 0) & 15 for x in range(w)] for y in range(h)]
 
@@ -83,7 +74,7 @@ def apply_effect(effect):
     for line, y0 in (('THIRTY MINUTES', 4), ('LATER', 64)):     # the title font has no digits
         m = skit_art.text_mask(line)
         x0 = (w * 8 - 4 * len(m[0])) // 2 // 4 * 4     # on the 4 px grid: few distinct tiles
-        _draw_scaled(img, m, 4, x0, y0, 15)
+        skit_art.draw_scaled(img, m, 4, x0, y0, 15)
     _redraw_map(scene, EFFECT_CAPTION, img, max(cells) & 0x007F0000)    # palette bank bits
     return ga.scene_pack(scene)
 

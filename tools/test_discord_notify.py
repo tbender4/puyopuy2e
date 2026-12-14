@@ -16,9 +16,6 @@ def test_discord_notify():
     e = discord_notify.embed('success', 'published X', 'https://rel', dict(env, TOPLINE=''))
     assert (e['url'], e['color'], e['description'].split('\n')[0]) == ('https://rel', 0x2ECC71, 'Manual run'), e
     assert discord_notify.embed('cancelled', 't', '', env)['color'] == 0x95A5A6
-    for region in ('us', 'jp'):
-        e = discord_notify.embed('success', 'build success', '', dict(env, PS1_REGION=region))
-        assert e['description'] == f'Fix logo\nPlayStation output: {region.upper()}\n[Run log]({run})'
     sent = []
     def fake_urlopen(req, timeout=None):
         sent.append(req)

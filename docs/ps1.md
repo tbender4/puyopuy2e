@@ -30,10 +30,9 @@ reserved for unused character profiles.
 ## Skits and subtitles
 
 `tools/ps1_build.py` updates the signs in `SHOW/SHOW.FLD` before adding cues
-from `text/subtitles_ps1.py`. Each script and its cues must fit in 4,096 bytes.
-
-Subtitle timing is being checked against the PlayStation XA audio.
-Skit 84 and ending 152 still use Saturn frame numbers.
+from `text/subtitles_ps1.py`. The 74 skits and four voiced endings use
+PlayStation audio timings. Each script fits in 4,096 bytes. Entry 154 stores its
+608-byte cue block in `KANJI.DAT` and ends the script with a four-byte marker.
 
 `tools/ps1_subs.py` stores the font in unused slots in `KANJI.DAT`. The game
 draws up to two captions at a time during playback.
@@ -43,6 +42,22 @@ These tools also run during the [Saturn build](saturn.md#skits-and-subtitles).
 - `tools/skit_art.py` draws the signs and captions that appear in the artwork.
 - `tools/font.py` supplies the lettering.
 - `tools/subtitles.py` handles placement and overlapping dialogue.
+
+## Advanced Techniques
+
+The `HIGH-TECH STRATEGY` bonus video uses 92 English captions from
+`text/advanced_techniques.tsv`. `tools/movie_subs.py` packs the lettering and
+126 timed events into unused space in the first picture of `VIDEO/PSTECH_M.STR`
+(sectors 180865–180872). The compressed picture and audio stay intact.
+
+The player selects the caption when decoding a picture and draws it as each
+16-pixel strip is uploaded. The moving profile panel uses aligned word stores
+for full strips and clips the two edges pixel by pixel. Clearing every pixel
+individually stalled playback at picture 5 in PCSX-Redux.
+
+The US build finished playback in BizHawk 2.11.1 (Nymashock) and PCSX-Redux
+34237.20261212 with its default recompiler. BizHawk submitted 3,271 pictures
+with all 20 strips each. Skipping, replaying and starting a match also worked.
 
 ## Emulator notes
 
@@ -61,12 +76,15 @@ Patched discs on original hardware require a modchip or an optical drive emulato
 
 ## Tests
 
-`tools/test_ps1.py` checks the rebuilt disc and the files inside it.
+`python3 tools/test_ps1.py [ORIGINAL_BIN]` checks the rebuilt disc and the files inside it.
 
 - The Form 1 encoder must reproduce the original sectors, including sector 4.
-- Only the license sector and sectors belonging to replaced files may change. Each file must read back exactly.
+- Only the license, replaced files and eight movie sectors may change. Each must read back exactly.
 - Graphics checks cover all 12 tutorial pages, screens, staff-roll text, sprite bounds and video memory overlap.
 - Subtitle checks cover placement, script size and the `STORY DEMO` options.
+- Modified-disc tests cover extra sectors, omitted trailing sectors, partial sectors and truncated files.
+
+`python3 tools/test_ips.py` verifies the release patch round trip when the source BIN is present.
 
 ## Patch helpers
 
@@ -85,12 +103,22 @@ The PlayStation helpers write a single-track cue sheet named after the output BI
 Build the English disc directly with the Japanese Rev 1 BIN:
 
 ~~~sh
-python3 make_puyopuy2e_ps1.py [--region jp] [BIN | FOLDER] [OUT_DIR]
+python3 make_puyopuy2e_ps1.py
 ~~~
 
-The default input is ps1/ and output is dist/ps1/. The US build replaces the
-license sector. The JP build retains it. Both use the same output filenames, so
-use separate output folders when keeping both regions.
+The defaults are `ps1/` for input and `dist/ps1/` for output.
+To use other paths, pass the BIN or its folder first, then the output folder.
+
+The default US build replaces the license in sector 4.
+Manual `--region jp` builds preserve the source license.
+The filenames include USA or Japan so both builds can share a folder.
+
+The builder checks the Rev 1 size and CRC32. For local builds, `--allow-modified`
+allows a different checksum and track length. Each sector must still be 2,352 bytes.
+The original disc has 150 sectors beyond the last listed file. The builder checks
+file and directory bounds against the actual track and preserves its length.
+The movie must still occupy its original sectors. Changes inside the executable
+or graphics archives can also conflict with the translation.
 
 Build release patches from the repository root:
 
@@ -98,26 +126,10 @@ Build release patches from the repository root:
 python3 make_ips.py --no-arcade --no-md --no-saturn --out dist/patches
 ~~~
 
-Use --ps1 PATH for a BIN outside ps1/. Add --region jp for the Japanese-license
-patch. For multi-platform builds, --roms-dir points to the parent directory
-containing ps1/. The full release build expects the Rev 1 BIN at $ROM_DIR/ps1/.
-
-Pushes to main build the US patch. Manual GitHub Actions releases can select US
-or JP output. Automatic JP release tags end in -jp so the regional patches can
-share a commit. The choice applies only to PlayStation.
-
-## Detailed test coverage
-
-Run python3 tools/test_ps1.py [ORIGINAL_BIN]. It verifies the Form 1 EDC/ECC
-encoder, checks that only intended sectors change and replaced files read back
-correctly, checks all 12 relocated tutorial pages, rendered screens and staff
-roll text, sprite bounds and VRAM overlap, and subtitle placement, buffer size
-and STORY DEMO options.
-
-The release patch test applies each BPS to a copy of the source BIN and checks
-the patch, source and target CRC32. Use python3 tools/test_ips.py --no-saturn
-when Saturn output is untouched. The PS1 round trip is skipped if the source BIN
-is unavailable.
+Use `--ps1 PATH` for a BIN outside `ps1/`. For multi-platform builds, `--roms-dir`
+points to the parent directory containing `ps1/`. Release builds always require
+the original Rev 1 BIN and produce the US patch. CI runs the full PlayStation
+test suite with the disc under `$ROM_DIR/ps1/` before generating patches.
 
 ## Credits and sources
 

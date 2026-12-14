@@ -2,6 +2,15 @@
 import font, labels
 
 
+def draw_scaled(img, mask, scale, x0, y0, colour):
+    """draw mask into img blown up scale times at (x0, y0)"""
+    for y, row in enumerate(mask):
+        for x, v in enumerate(row):
+            if v:
+                for dy in range(scale):
+                    img[y0 + y * scale + dy][x0 + x * scale:x0 + (x + 1) * scale] = [colour] * scale
+
+
 def text_mask(text, gap=1):
     masks = [labels.letter_mask(ch) for ch in text]
     out = [[] for _ in range(13)]

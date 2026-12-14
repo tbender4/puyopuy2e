@@ -1,4 +1,4 @@
-"""Advanced Techniques runtime experiment. Coordinates use the original 320x240 picture."""
+"""Advanced Techniques runtime subtitles. Coordinates use the original 320x240 picture."""
 import csv
 import struct
 from functools import cache
@@ -208,6 +208,15 @@ def renderer(font):
     a.subu('t4', 't2', 't4')
     a.addiu('t5', 'a1', 78 * 48)
     a.addiu('t6', 't5', 48)
+    # Clear full strips a word at a time to finish before the next MDEC interrupt.
+    a.sltiu('t7', 't4', 147 - 16 + 1)
+    a.beq('t7', 'zero', 'mask'); a.addiu('t9', 't5', 95 * 48)
+    a.label('solid')
+    for offset in range(0, 48, 4):
+        a.sw('zero', offset, 't5')
+    a.addiu('t5', 't5', 48)
+    a.bne('t5', 't9', 'solid'); a.nop()
+    a.j('purple'); a.nop()
     a.label('mask')
     a.sltiu('t7', 't4', 147)
     a.beq('t7', 'zero', 'nextmask'); a.move('t8', 't5')
@@ -220,6 +229,7 @@ def renderer(font):
     a.label('nextmask')
     a.addiu('t5', 't5', 3)
     a.bne('t5', 't6', 'mask'); a.addiu('t4', 't4', 1)
+    a.label('purple')
     a.li('a3', 0xed35d4)
     a.label('groups')
     a.addiu('t4', 't1', 6)
@@ -280,7 +290,7 @@ def prepare(src, files):
     with open(src, 'rb') as f:
         entries = ps1_iso.parse_iso(f)
         original = ps1_iso.read_file(f, 'SLPS_005.30', entries)
-        assert entries['VIDEO/PSTECH_M.STR']['lba'] + 2 == FIRST_SECTOR
+        assert entries['VIDEO/PSTECH_M.STR']['lba'] + 2 == FIRST_SECTOR, 'Advanced Techniques movie moved'
         start = STATE - RAM
         assert exe[start:0xcc64] == original[start:0xcc64], 'movie hooks overlap English text'
         assert len(kanji) == 0x2020 and not any(kanji[0x1c3c:]), 'movie renderer overlaps story cues'

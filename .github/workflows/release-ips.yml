@@ -17,11 +17,6 @@ on:
       tag:
         description: 'Release tag (leave empty for rYYYYMMDD-HHMMSS-<sha>)'
         default: ''
-      ps1_region:
-        description: 'PlayStation output region'
-        type: choice
-        options: [us, jp]
-        default: us
       draft:
         description: 'Publish as draft release'
         type: boolean
@@ -41,7 +36,6 @@ jobs:
     runs-on: [self-hosted, linux]
     timeout-minutes: 10
     env:
-      PS1_REGION: ${{ inputs.ps1_region || 'us' }}
       TOPLINE: ${{ github.event.head_commit.message }}
     steps:
       - uses: actions/checkout@v6
@@ -67,8 +61,9 @@ jobs:
             echo "Base ROM directory not found: $ROM_DIR" >&2
             exit 1
           fi
+          python3 tools/test_ps1.py "$ROM_DIR/ps1/Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin"
           rm -rf dist
-          python3 make_ips.py --roms-dir "$ROM_DIR" --region "$PS1_REGION" --out dist
+          python3 make_ips.py --roms-dir "$ROM_DIR" --out dist
 
       - name: Notify Discord (build status)
         if: always()
@@ -100,7 +95,6 @@ jobs:
           else
             COMMIT_TS="$(TZ=UTC0 git show -s --format=%cd --date=format-local:%Y%m%d-%H%M%S "$GITHUB_SHA")"
             TAG="r${COMMIT_TS}-${SHORT_SHA}"
-            if [ "$PS1_REGION" = jp ]; then TAG="$TAG-jp"; fi
           fi
 
           set --

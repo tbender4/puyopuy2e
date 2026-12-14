@@ -127,12 +127,12 @@ def build_saturn_bps(src_bin, out_dir, modes):
     return artifacts
 
 
-def build_ps1_bps(src_bin, out_dir, region='us'):
+def build_ps1_bps(src_bin, out_dir):
     # PlayStation has a fixed logo, even when several variants are requested.
     with tempfile.TemporaryDirectory(prefix='pp2e_bps_') as td:
         built_bin = os.path.join(td, 'disc.bin')
-        make_puyopuy2e_ps1.build_bin(src_bin, built_bin, region)
-        fname = 'puyopuy2e-ps1-jp.bps' if region == 'jp' else 'puyopuy2e-ps1.bps'
+        make_puyopuy2e_ps1.build_bin(src_bin, built_bin)
+        fname = 'puyopuy2e-ps1.bps'
         with open(src_bin, 'rb') as sf, mmap.mmap(sf.fileno(), 0, access=mmap.ACCESS_READ) as src:
             return [_verified_bps(src, built_bin, out_dir, fname, make_puyopuy2e_ps1.ORIG_CRC)]
 
@@ -174,7 +174,6 @@ def main():
     p.add_argument('--no-saturn', action='store_true', help='skip Saturn BPS patches')
     p.add_argument('--ps1', help=f'path to {make_puyopuy2e_ps1.ORIG_NAME}')
     p.add_argument('--no-ps1', action='store_true', help='skip PlayStation BPS patch')
-    make_puyopuy2e_ps1.add_region_argument(p)
     args = p.parse_args()
 
     modes = list(dict.fromkeys(args.logo)) if args.logo else [logo.DEFAULT_MODE]
@@ -184,12 +183,12 @@ def main():
 
     # check every input before building anything, so a missing one leaves no half-written dist
     jobs = [
-        (args.no_md, args.md or os.path.join(rom_root, make_puyopuy2e_md.ORIG_NAME), '--no-md', build_md_ips, modes),
-        (args.no_arcade, args.arcade or os.path.join(rom_root, 'puyopuy2.zip'), '--no-arcade', build_arcade_ips, modes),
+        (args.no_md, args.md or os.path.join(rom_root, make_puyopuy2e_md.ORIG_NAME), '--no-md', build_md_ips, (modes,)),
+        (args.no_arcade, args.arcade or os.path.join(rom_root, 'puyopuy2.zip'), '--no-arcade', build_arcade_ips, (modes,)),
         (args.no_saturn, args.saturn or os.path.join(rom_root, 'saturn', make_puyopuy2e_saturn.ORIG_NAME),
-         '--no-saturn', build_saturn_bps, modes),
+         '--no-saturn', build_saturn_bps, (modes,)),
         (args.no_ps1, args.ps1 or os.path.join(rom_root, 'ps1', make_puyopuy2e_ps1.ORIG_NAME),
-         '--no-ps1', build_ps1_bps, args.region),
+         '--no-ps1', build_ps1_bps, ()),
     ]
     jobs = [job[1:] for job in jobs if not job[0]]
     if not jobs:
@@ -197,8 +196,8 @@ def main():
     for path, flag, _, _ in jobs:
         if not os.path.exists(path):
             raise SystemExit(f'{path} not found (pass {flag} to skip)')
-    for path, _, fn, option in jobs:
-        artifacts.extend(fn(path, args.out, option))
+    for path, _, fn, options in jobs:
+        artifacts.extend(fn(path, args.out, *options))
 
     # Copy auto-patcher helper scripts alongside the generated patches
     for script in ('patch.ps1', 'patch.sh'):

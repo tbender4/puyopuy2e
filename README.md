@@ -62,7 +62,7 @@ The Arcade, Mega Drive, and Saturn builders accept `--logo`:
 - **Sony PlayStation** ([README_PS1.md](README_PS1.md))
   - `DEFINITIVE EDITION` title stamp, three PS1 practice courses (`BEGINNER`, `SKILLED`, `GRADUATE`), and `BEST RECORDS` mode labels
   - Mode select, pause, 2P rule select, Rule Editor, options, memory card dialogs, and the full Act Against AIDS message page
-  - Skit signs/captions and the five-page PS1 ending staff roll (timed story skit and ending subtitles in progress)
+  - Skit signs/captions and the five-page PS1 ending staff roll with timed subtitles for all 74 skits and four voiced endings
 
 Technical notes for [Arcade](docs/notes.md), [Saturn](docs/saturn.md), and [PlayStation](docs/ps1.md).
 

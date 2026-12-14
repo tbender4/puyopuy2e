@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stdlib-only regression tests for tools/ips.py, tools/bps.py, make_ips.py, and tools/release.py.
 --no-saturn and --no-ps1 skip the respective disc round-trips."""
-import contextlib, io, json, mmap, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.request, zipfile
+import contextlib, io, json, mmap, os, shutil, struct, subprocess, sys, tempfile, urllib.error, urllib.request, zipfile, zlib
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -55,17 +55,30 @@ def test_bps_edge_cases():
             assert msg in str(e), e
     print('PASS bps unit edge cases')
 
-    if POWERSHELL:
-        with tempfile.TemporaryDirectory() as td:
-            t = Path(td)
-            (t / 'src.bin').write_bytes(b'abc')
-            (t / 'out.bin').write_bytes(b'keep')
-            (t / 'bad.bps').write_bytes(patch[:-1] + bytes([patch[-1] ^ 1]))
-            result = subprocess.run([*PS_PATCH, 'src.bin', 'bad.bps', 'out.bin'],
-                                    cwd=td, capture_output=True, timeout=30)
-            assert result.returncode and b'patch CRC32 mismatch' in result.stderr, result.stderr
-            assert (t / 'out.bin').read_bytes() == b'keep'
-        print('PASS patch.ps1 rejects corrupt BPS before writing')
+    with tempfile.TemporaryDirectory() as td:
+        t = Path(td)
+        (t / 'src.bin').write_bytes(b'abc')
+        helpers = [PS_PATCH] if POWERSHELL else []
+        if shutil.which('sh'):
+            (t / 'patch.sh').write_bytes(make_ips._script('patch.sh'))
+            helpers.append(['sh', 'patch.sh'])
+        # A correct patch CRC with a bad target CRC fails only after all writes.
+        bad_target = patch[:-8] + bytes(4)
+        bad_target += struct.pack('<I', zlib.crc32(bad_target))
+        for cmd in helpers:
+            out = t / 'out.bin'
+            out.write_bytes(b'keep')
+            for data, error in [(patch[:-1] + bytes([patch[-1] ^ 1]), b'patch CRC32 mismatch'),
+                                (bad_target, b'target CRC32'), (patch, None)]:
+                (t / 'p.bps').write_bytes(data)
+                result = subprocess.run([*cmd, 'src.bin', 'p.bps', 'out.bin'],
+                                        cwd=td, capture_output=True, timeout=30)
+                if error:
+                    assert result.returncode and error in result.stderr, result.stderr
+                    assert out.read_bytes() == b'keep'
+                else:
+                    assert not result.returncode and out.read_bytes() == b'abd', result.stderr
+            print('PASS', cmd[0], 'replaces existing output only after BPS verification')
 
     if shutil.which('sh'):
         with tempfile.TemporaryDirectory() as td:
@@ -218,11 +231,9 @@ def test_number_versions():
     assert vers == {'ps1': ('v1.0', True)} and 'puyopuy2e-ps1-v1.0.bps' in names
     vers, _, _ = release_of({'puyopuy2e-ps1.bps': b'P2'})
     assert vers == {'ps1': ('v1.1', True)}
-    vers, names, _ = release_of({'puyopuy2e-ps1-jp.bps': b'J'})
-    assert vers == {'ps1': ('v1.2', True)} and 'puyopuy2e-ps1-v1.2-jp.bps' in names
-    vers, _, new = release_of({'puyopuy2e-ps1-jp.bps': b'J'})
-    assert vers == {'ps1': ('v1.2', False)} and not new
-    for name in ('src.bin', 'puyopuy2e-ps1.bin', 'game.cue', 'puyopuy2.zip'):
+    vers, _, new = release_of({'puyopuy2e-ps1.bps': b'P2'})
+    assert vers == {'ps1': ('v1.1', False)} and not new
+    for name in ('src.bin', 'puyopuy2e-ps1.bin', 'puyopuy2e-ps1-jp.bps', 'puyopuy2e-ps1-v1.0-jp.bps', 'game.cue', 'puyopuy2.zip'):
         try:
             release_of({'puyopuy2e-ps1.bps': b'P', name: b'unrelated'})
             raise AssertionError('included ' + name)
@@ -371,6 +382,7 @@ def test_rom_ips():
             print('PASS Arcade per-chip IPS bundles (3/3 logo modes)')
         ps_bin = Path(ROOT, 'ps1', make_puyopuy2e_ps1.ORIG_NAME)
         if ps_bin.exists() and '--no-ps1' not in sys.argv:
+            import movie_subs
             patch, = make_ips.build_ps1_bps(ps_bin, td)
             assert Path(patch).name == 'puyopuy2e-ps1.bps'
             assert bps.header(Path(patch).read_bytes())[:3] == (502810560, 502810560, 0x45cdf1fa)
@@ -384,20 +396,19 @@ def test_rom_ips():
                 subprocess.run([*helper, ps_bin.resolve(), patch, out], check=True)
                 assert out.with_suffix('.cue').read_text().splitlines() == [
                     f'FILE "{out.name}" BINARY', '  TRACK 01 MODE2/2352', '    INDEX 01 00:00:00']
-            jp, = make_ips.build_ps1_bps(ps_bin, td, region='jp')
-            assert Path(jp).name == 'puyopuy2e-ps1-jp.bps'
             start = ps1_iso.LICENSE_LBA * ps1_iso.SECTOR_RAW
             end = start + ps1_iso.SECTOR_RAW
             with ps_bin.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as src:
                 original = src[start:end]
                 us = ps1_iso.encode_form1_sector(original, ps1_iso.US_LICENSE)
                 assert us != original
-                for path, expected in [(patch, us), (jp, original)]:
-                    with tempfile.TemporaryFile() as disc:
-                        bps.apply(src, Path(path).read_bytes(), disc)
-                        disc.seek(start)
-                        assert disc.read(len(expected)) == expected
-            print('PASS PlayStation BPS round-trip (US default and JP license)')
+                with tempfile.TemporaryFile() as disc:
+                    bps.apply(src, Path(patch).read_bytes(), disc)
+                    disc.seek(start)
+                    assert disc.read(len(us)) == us
+                    disc.seek(movie_subs.FIRST_SECTOR * ps1_iso.SECTOR_RAW + 56)
+                    assert disc.read(4) == b'MOV1'
+            print('PASS PlayStation BPS round-trip (US license and movie subtitles)')
         sat_bin = os.path.join(ROOT, 'saturn', make_puyopuy2e_saturn.ORIG_NAME)
         if os.path.exists(sat_bin) and '--no-saturn' not in sys.argv:   # the slow part; skip it when Saturn is untouched
             arts = make_ips.build_saturn_bps(sat_bin, td, [logo.DEFAULT_MODE])   # one mode: 606 MB each

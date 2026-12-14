@@ -41,9 +41,11 @@ def drop_link_credit(data):
     return bytes(data)
 
 
-def read_rom(src):
+def read_rom(src, *, allow_link=False):
     """the input ROM's bytes, after checking it is the expected dump"""
     data = open(src, 'rb').read()
+    if allow_link and is_link(data):
+        return data
     crc = zlib.crc32(data)
     if len(data) != ORIG_SIZE or crc != ORIG_CRC:
         raise SystemExit('unexpected input ROM (%d bytes, CRC32 %08x): need raw 2 MB '
@@ -66,14 +68,15 @@ def main():
     if not os.path.exists(src):
         raise SystemExit('%s not found: supply Puyo Puyo 2 (Japan) (v1.1).md' % src)
 
-    rom = open(src, 'rb').read()
-    link = is_link(rom)         # no CRC check: it changes with every puyo2mdlink build
-    rom = drop_link_credit(rom) if link else read_rom(src)
+    rom = read_rom(src, allow_link=True)
+    link = is_link(rom)
+    if link:
+        rom = drop_link_credit(rom)
     name = LINK_OUT_DEFAULT if link else OUT_DEFAULT
     out = args.out or os.path.join(os.path.dirname(os.path.abspath(src)), name)
     if os.path.isdir(out):
         out = os.path.join(out, name)
-    if os.path.abspath(out) == os.path.abspath(src):
+    if os.path.exists(out) and os.path.samefile(src, out):
         raise SystemExit('refusing to overwrite the input ROM: %s' % src)
 
     new = bytes(md_build.build(rom, args.logo))

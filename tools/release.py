@@ -48,7 +48,7 @@ def number_versions(dist, prev=None):
         if f.name in (SUMS, make_ips.SPLEEN_FILE, 'patch.ps1', 'patch.sh'):
             continue
         m = PATCH_NAME.fullmatch(f.name)
-        if not m or not f.name.endswith(('.ips', '.bps', '-ips.zip')):
+        if not m or not f.name.endswith(('.ips', '.bps', '-ips.zip')) or (m[1] == 'ps1' and m[4] != '.bps'):
             raise SystemExit(f'Unexpected release file: {f.name}')
         patches.setdefault(m[1], []).append((f, m[4]))
     versions = {}
@@ -155,8 +155,8 @@ def release_notes(repo=None, tag=None, prev_tag='', commits=(), updated=()):
         '',
         'Saturn: pass Track 1 only. Keep the original Track 2 in the same folder; the patcher writes a new `.cue`.',
         '',
-        'PlayStation: pass the Japanese Rev 1 BIN. The default patch produces an NTSC-U disc. '
-        'A `-jp.bps` patch keeps NTSC-J. Open the new single-track MODE2/2352 cue sheet.',
+        'PlayStation: pass the Japanese Rev 1 BIN. The patch produces an NTSC-U disc. '
+        'Open the new single-track MODE2/2352 cue sheet.',
         '',
         '### Manual patching',
         'Patch for your platform with an IPS/BPS patcher such as [RomPatcher.js](https://www.marcrobledo.com/RomPatcher.js/).',
@@ -201,7 +201,7 @@ def publish_github_release(repo, tag, files, token, title=None, body='', draft=F
     """Create or update a GitHub Release for `tag` and idempotently upload `files`."""
     rel = _find_release(repo, tag, token)
     if rel:
-        # Reusing a US tag for JP (or vice versa) would leave a stale patch outside SHA256SUMS.
+        # A reused tag must not leave a stale PS1 patch outside SHA256SUMS.
         names = {Path(f).name for f in files}
         for asset in rel.get('assets', ()):
             name = asset['name']

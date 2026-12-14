@@ -799,25 +799,23 @@ def show_sprites(d):
     """(palette, {idx: (pal_base, w, h, off)}) of an uncompressed SHOW.FLD skit sprite set"""
     n_col = struct.unpack_from('<I', d, 4)[0]
     pal = [(c & 31, c >> 5 & 31, c >> 10 & 31) for c in struct.unpack_from('<%dH' % n_col, d, 8)]
-    recs, p, end = {}, 8 + 2 * n_col, len(d)
+    return pal, {idx: (pb, w, h, off) for idx, pb, w, h, _, _, _, off in _show_records(d, n_col)}
+
+
+def _show_records(d, n_col):
+    p, end = 8 + 2 * n_col, len(d)
     while p + 20 <= end:
-        idx, pb, w, h, _, _, off = struct.unpack_from('<I4HII', d, p)
+        idx, pb, w, h, uv, tp, off = struct.unpack_from('<I4HII', d, p)
         if off < p + 20 or off + w * h // 2 > len(d):
             break
-        recs[idx], end, p = (pb, w, h, off), min(end, off), p + 20
-    return pal, recs
+        yield [idx, pb, w, h, uv & 0xff, uv >> 8, tp, off]
+        end, p = min(end, off), p + 20
 
 
 def show_sprites_update(d, edits):
     """update sprite images {idx: img} in a SHOW.FLD sprite set; resized sprites move to free VRAM on their tpage"""
     n_col = struct.unpack_from('<I', d, 4)[0]
-    p, end, recs = 8 + 2 * n_col, len(d), []
-    while p + 20 <= end:
-        idx, pb, w, h, uv, tp, off = struct.unpack_from('<I4HII', d, p)
-        if off < p + 20 or off + w * h // 2 > len(d):
-            break
-        recs.append([idx, pb, w, h, uv & 0xff, uv >> 8, tp, off])
-        end, p = min(end, off), p + 20
+    recs = list(_show_records(d, n_col))
     used = {}                                               # tpage -> [(u, v, w, h)]
     for idx, _, w, h, u, v, tp, _ in recs:
         if idx not in edits or (len(edits[idx][0]), len(edits[idx])) == (w, h):
@@ -903,10 +901,7 @@ def thirty_minutes(spr):
     for line, y0 in (('THIRTY MINUTES', 4), ('LATER', 34)):
         m = skit_art.text_mask(line)
         x0 = (256 - 2 * len(m[0])) // 2
-        for y, row in enumerate(m):
-            for x, v in enumerate(row):
-                if v:
-                    img[y0 + 2 * y][x0 + 2 * x:x0 + 2 * x + 2] = img[y0 + 2 * y + 1][x0 + 2 * x:x0 + 2 * x + 2] = [15, 15]
+        skit_art.draw_scaled(img, m, 2, x0, y0, 15)
     for bx, w, rec, off in EFFECT01_PARTS:
         assert struct.unpack_from('<2H', d, rec + 2) == (w, 64) and struct.unpack_from('<I', d, rec + 12)[0] == off
         d[off:off + w * 32] = bytes(img[y][bx + x] | img[y][bx + x + 1] << 4 for y in range(64) for x in range(0, w, 2))

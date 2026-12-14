@@ -15,9 +15,6 @@ def embed(state, title, url, env):
     repo = env['GITHUB_REPOSITORY']
     run = f"{env['GITHUB_SERVER_URL']}/{repo}/actions/runs/{env['GITHUB_RUN_ID']}"
     line = (env.get('TOPLINE') or 'Manual run').splitlines()[0]
-    region = env.get('PS1_REGION')
-    if region:
-        line += f'\nPlayStation output: {region.upper()}'
     return {'title': f"{repo.split('/')[-1]}: {title}", 'url': url or run,
             'description': f'{line}\n[Run log]({run})', 'color': COLORS.get(state, 0x95A5A6)}
 

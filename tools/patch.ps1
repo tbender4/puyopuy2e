@@ -104,23 +104,28 @@ public static class Crc32File {
     if ((Get-Item -LiteralPath $Src).Length -ne $nSrc -or [Crc32File]::Of($Src) -ne $crcSrc) {
         throw ("$Src is not the expected base disc (need {0} bytes, CRC32 {1:x8})" -f $nSrc, $crcSrc)
     }
-    Copy-Item -LiteralPath $Src -Destination $Dst -Force
-    $f = [IO.File]::Open($Dst, 'Open', 'ReadWrite')
+    $temp = Join-Path ([IO.Path]::GetDirectoryName($Dst)) ([IO.Path]::GetRandomFileName())
     try {
-        $f.SetLength($nDst)
-        [long]$pos = 0
-        while ($i -lt $p.Length - 12) {
-            $cmd = Read-Varint $p ([ref]$i)
-            $n = ($cmd -shr 2) + 1
-            switch ($cmd -band 3) {
-                0 { }
-                1 { $f.Position = $pos; $f.Write($p, $i, $n); $i += $n }
-                default { throw 'Unsupported BPS action (not a puyopuy2e patch)' }
+        [IO.File]::Copy($Src, $temp)
+        $f = [IO.File]::Open($temp, 'Open', 'ReadWrite')
+        try {
+            $f.SetLength($nDst)
+            [long]$pos = 0
+            while ($i -lt $p.Length - 12) {
+                $cmd = Read-Varint $p ([ref]$i)
+                $n = ($cmd -shr 2) + 1
+                switch ($cmd -band 3) {
+                    0 { }
+                    1 { $f.Position = $pos; $f.Write($p, $i, $n); $i += $n }
+                    default { throw 'Unsupported BPS action (not a puyopuy2e patch)' }
+                }
+                $pos += $n
             }
-            $pos += $n
-        }
-    } finally { $f.Dispose() }
-    if ([Crc32File]::Of($Dst) -ne $crcDst) { Remove-Item -LiteralPath $Dst; throw 'Patched disc does not match the BPS target CRC32' }
+        } finally { $f.Dispose() }
+        if ([Crc32File]::Of($temp) -ne $crcDst) { throw 'Patched disc does not match the BPS target CRC32' }
+        if ([IO.File]::Exists($Dst)) { [IO.File]::Replace($temp, $Dst, [NullString]::Value) }
+        else { [IO.File]::Move($temp, $Dst) }
+    } finally { [IO.File]::Delete($temp) }
 }
 
 function Read-ZipEntry([System.IO.Compression.ZipArchive]$Zip, [string]$Name) {

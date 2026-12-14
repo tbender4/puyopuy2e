@@ -129,4 +129,3 @@ def hi(a):
 
 def lo(a):
     return a & 0xffff
-

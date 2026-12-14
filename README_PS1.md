@@ -59,6 +59,7 @@ staff roll is redrawn in English.
   `SHOW/SHOW.FLD` skit art (Nomi's six signs and Cockadoodle's two vertical caption strips)
 
 ### PlayStation only
+- English captions for the Advanced Techniques bonus video (`HIGH-TECH STRATEGY` in the menu)
 - Both Normal mode bad ending pictures in `OP/END.DAT`
 - Tilted `DEFINITIVE EDITION` stamp (`OP/DEMO.DAT` 31)
 - Practice course cards (`BEGINNER`, `SKILLED`, `GRADUATE`)
@@ -78,7 +79,7 @@ All 74 skits have timed subtitles, timed to the PlayStation's re-recorded voices
   - `SIGNS ONLY`: only the translated on-screen signs, no voice subtitles
 
 Small signs and sound effects keep the Japanese artwork with English text alongside it.
-All endings are subtitled on the bottom like `SUBTITLES` mode.
+Ending dialogue are also subtitled.
 
 ### Special Thanks
 
@@ -97,7 +98,8 @@ A raw `.bin`/`.cue` dump with one track (Redump 8314, `SLPS-00530` / `SLPS-91194
 Each [release](https://github.com/tbender4/puyopuy2e/releases) has
 `puyopuy2e-ps1-vX.Y.bps` (X.Y: the version number) and a patcher for convenience.
 
-Use the default patch for a US BIOS or the `-jp.bps` variant for a Japanese BIOS.
+The release patch produces a US-region disc. To retain the Japanese region, [build from source](#build-from-source)
+with `--region jp`.
 
 ### Linux/macOS
 ```sh
@@ -123,14 +125,18 @@ to the patched BIN name.
 A Python script is available (see [technical notes](docs/ps1.md)).
 
 ```sh
-python3 make_puyopuy2e_ps1.py [--region jp] ["Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin" | FOLDER] [OUT_DIR]
+python3 make_puyopuy2e_ps1.py
 ```
 
-The default input is `ps1/` and the default output `dist/ps1/`. The output filename
-includes the selected region, for example `(USA)` by default or `(Japan)` with `--region jp`.
+The defaults are `ps1/` for input and `dist/ps1/` for output.
+To use other paths, pass the BIN or its folder first, then the output folder.
 
 ### Options
 - `--region` sets the disc region to `us` (default) or `jp`.
+  - Output filenames use `(USA)` for `us` and `(Japan)` for `jp`.
+- `--allow-modified` permits a different CRC32 or sector count for a compatible Rev 1 modification.
+  - The BIN must still contain complete 2,352-byte sectors and all files listed in the disc directory.
+  - Changes to executable instructions, archive layouts or movie data can prevent a build.
 
 ### Generate the release patch
 
@@ -143,7 +149,7 @@ python3 make_ips.py --no-arcade --no-md --no-saturn --out dist/patches
 The output folder contains `puyopuy2e-ps1.bps`, both patchers, the font license and `SHA256SUMS.txt`.
 
 - Use `--ps1 PATH` for a BIN outside `ps1/`.
-- Add `--region jp` for `puyopuy2e-ps1-jp.bps`. Both regions use the same fixed logo.
+- Release patches always use the original Japanese Rev 1 BIN and produce US-region output.
 - For multi-platform builds, `--roms-dir` sets the parent of `ps1/`. Use `--no-ps1` to skip PlayStation.
 
 ## Test
@@ -170,6 +176,7 @@ python3 tools/test_ps1.py [ORIGINAL_BIN]
 | Rule editor | ![](screenshots/ps1/editor_jp.png) | ![](screenshots/ps1/editor_en.png) |
 | Cutscene sign | ![](screenshots/ps1/skit_jp.png) | ![](screenshots/ps1/skit_en.png) |
 | Tutorial | ![](screenshots/ps1/tutorial_jp.png) | ![](screenshots/ps1/tutorial_en.png) |
+| Adv. Techniques | ![Original video about surviving an early attack](screenshots/ps1/video_jp.png) | ![English captions reading “How to survive an early attack” and “What do their opening moves tell us?”](screenshots/ps1/video_en.png) |
 
 ## Credits
 

@@ -2,9 +2,9 @@
 """Stdlib-only test for the PlayStation build: usage test_ps1.py [ORIGINAL_BIN]
 
 The Form 1 encoder must reproduce original sectors bit for bit; the build may change only the
-sectors of the files it replaces (which must read back) and the license sector (NTSC-U); the
+sectors of the files it replaces (which must read back) and the movie and license sectors; the
 English tutorial scripts must chain from their new pointers."""
-import os, struct, sys, tempfile
+import os, shutil, struct, sys, tempfile
 
 class BlockPIL:
     def find_spec(self, fullname, path=None, target=None):
@@ -13,8 +13,10 @@ class BlockPIL:
 
 sys.meta_path.insert(0, BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-import font, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs
+import make_puyopuy2e_ps1 as builder
+import font, movie_subs, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs
 from cdrom import SECTOR_RAW
 from subtitles import lanes, STORY_VALUES
 
@@ -34,10 +36,9 @@ except AssertionError:
     pass
 print('PASS ps1_mips encodings')
 
-src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'ps1', 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin')
+src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'ps1', builder.ORIG_NAME)
 DATA = ps1_iso.DATA
-if not os.path.isfile(src):
-    raise SystemExit('put Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin in ps1/ (or pass its path)')
+builder.verify_disc(src)
 
 with open(src, 'rb') as f:
     entries = ps1_iso.parse_iso(f)
@@ -51,13 +52,15 @@ with open(src, 'rb') as f:
 print('PASS Form 1 encoder reproduces %d original sectors' % len(checked))
 
 repl = ps1_build.build(src)
-allowed = {ps1_iso.LICENSE_LBA}
+movie_files = repl.copy()
+sectors = movie_subs.prepare(src, movie_files)
+allowed = {ps1_iso.LICENSE_LBA, *range(movie_subs.FIRST_SECTOR, movie_subs.FIRST_SECTOR + 8)}
 for name in repl:
     e = entries[name]
     allowed |= set(range(e['lba'], e['lba'] + e['sectors']))
 with tempfile.TemporaryDirectory() as tmp:
     out = os.path.join(tmp, 'out.bin')
-    ps1_iso.patch_iso(src, out, repl)
+    builder.build_bin(src, out)
     with open(src, 'rb') as a, open(out, 'rb') as b:
         assert os.path.getsize(src) == os.path.getsize(out)
         changed = []
@@ -73,10 +76,46 @@ with tempfile.TemporaryDirectory() as tmp:
             lba += 256
         assert changed and set(changed) <= allowed, 'unexpected sectors changed: %s' % changed[:8]
         out_entries = ps1_iso.parse_iso(b)
-        for name in repl:
-            assert ps1_iso.read_file(b, name, out_entries) == repl[name], '%s does not read back' % name
+        b.seek(movie_subs.FIRST_SECTOR * SECTOR_RAW)
+        assert b.read(len(sectors)) == sectors
+        for name in movie_files:
+            assert ps1_iso.read_file(b, name, out_entries) == movie_files[name], '%s does not read back' % name
         b.seek(ps1_iso.LICENSE_LBA * SECTOR_RAW + DATA)
         assert b.read(2048) == ps1_iso.US_LICENSE, 'license sector is not NTSC-U'
+    # Manual JP builds keep the original license, including on a compatible shorter disc.
+    modified = os.path.join(tmp, 'modified.bin')
+    shutil.copyfile(src, modified)
+    last = max(e['lba'] + e['sectors'] for e in entries.values())
+    with open(modified, 'r+b') as f:
+        f.seek(-1, 2)
+        old = f.read(1)
+        f.seek(-1, 2)
+        f.write(bytes([old[0] ^ 1]))
+    def rejects(size, override, error):
+        os.truncate(modified, size)
+        try:
+            builder.build_bin(modified, out, allow_modified=override)
+        except (SystemExit, ValueError) as exc:
+            assert error in str(exc), exc
+        else:
+            raise AssertionError('accepted incompatible disc')
+    rejects(builder.ORIG_SIZE, False, 'CRC32')
+    with open(modified, 'ab') as f:
+        f.write(b'X' * SECTOR_RAW)
+    builder.build_bin(modified, out, allow_modified=True)
+    with open(out, 'rb') as f:
+        f.seek(builder.ORIG_SIZE)
+        assert f.read() == b'X' * SECTOR_RAW
+    rejects(builder.ORIG_SIZE - 1, True, 'complete sectors')
+    rejects(last * SECTOR_RAW, False, 'Rev 1')
+    builder.build_bin(modified, out, 'jp', allow_modified=True)
+    assert os.path.getsize(out) == last * SECTOR_RAW
+    with open(src, 'rb') as a, open(out, 'rb') as b:
+        a.seek(ps1_iso.LICENSE_LBA * SECTOR_RAW)
+        b.seek(ps1_iso.LICENSE_LBA * SECTOR_RAW)
+        assert a.read(SECTOR_RAW) == b.read(SECTOR_RAW)
+    rejects((last - 1) * SECTOR_RAW, True, 'extends past')
+print('PASS source checks, modified disc size and original JP license')
 new = repl[ps1_build.EXE]
 print('PASS build: %d sectors changed (%s, NTSC-U license), the files read back' % (len(changed), ', '.join(repl)))
 
@@ -220,6 +259,8 @@ assert len(ofld) == len(nfld)
 oents, nents = ps1_screens.show_unpack(ofld), ps1_screens.show_unpack(nfld)
 changed_ents = {i for i in range(158) if oents[i] != nents[i]}
 import subtitles_ps1
+SUBTITLES = subtitles_ps1.SUBTITLES
+assert set(SUBTITLES) == set(range(0, 156, 2)) and all(SUBTITLES.values())
 assert changed_ents == {8, 9, 15, 42, 43, 46, 47, 61, 69, 71, 73, 91, 107, 143, 149, 151, 153, 155, 157} | set(subtitles_ps1.SUBTITLES), changed_ents
 # Check script edits independently of the subtitle suffix, including entries with both.
 scripts = {e: oents[e] for e in {8, 42, 46} | set(subtitles_ps1.SUBTITLES)}
@@ -275,9 +316,7 @@ assert len(new) == len(old) and new[:0x64] == old[:0x64] and new != old
 assert set(new[0x64:]) <= {0x00, 0x0f, 0xf0, 0xff}
 print('PASS EF/EFFECT01.SPR: THIRTY MINUTES / LATER banner')
 
-# 7. Decode PS1 cues, using Saturn lines for entries still awaiting XA timing.
-from subtitles_en import SUBTITLES as SATURN
-SUBTITLES = {**SATURN, **subtitles_ps1.SUBTITLES}
+# 7. Decode all 74 PS1 skits and four voiced endings.
 assert lanes([(0, 3), (1, 4), (3, 5)]) == [[(0, 3), (3, 5)], [(1, 4)]]
 try:
     lanes([(0, 3), (1, 4), (2, 5)])
@@ -340,9 +379,6 @@ for k, v in enumerate(STORY_VALUES):
 print('PASS STORY DEMO: %s' % ' / '.join(v.decode() for v in STORY_VALUES))
 
 # 10. Reassemble the movie payload exactly as the STR ring delivers it.
-import movie_subs
-movie_files = repl.copy()
-sectors = movie_subs.prepare(src, movie_files)
 assert len(sectors) == 8 * SECTOR_RAW
 assert movie_files['KANJI.DAT'][:0x1c3c] == kanji[:0x1c3c]
 payload = bytearray()
