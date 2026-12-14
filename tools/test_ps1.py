@@ -338,3 +338,40 @@ for k, v in enumerate(STORY_VALUES):
     s = word(lists + 16 * k + 4) - R
     assert new[s:s + 11] == v.ljust(10) + b'\0', (k, new[s:s + 11])
 print('PASS STORY DEMO: %s' % ' / '.join(v.decode() for v in STORY_VALUES))
+
+# 10. Reassemble the movie payload exactly as the STR ring delivers it.
+import movie_subs
+movie_files = repl.copy()
+sectors = movie_subs.prepare(src, movie_files)
+assert len(sectors) == 8 * SECTOR_RAW
+assert movie_files['KANJI.DAT'][:0x1c3c] == kanji[:0x1c3c]
+payload = bytearray()
+with open(src, 'rb') as f:
+    f.seek(movie_subs.FIRST_SECTOR * SECTOR_RAW)
+    for i in range(0, len(sectors), SECTOR_RAW):
+        raw = f.read(SECTOR_RAW)
+        patched = sectors[i:i + SECTOR_RAW]
+        assert patched[:56] == raw[:56]
+        assert ps1_iso.encode_form1_sector(raw, patched[24:2072]) == patched
+        payload += patched[56:2072]
+blob, atlas = movie_subs.pack(os.path.join(HERE, '..', 'text', 'advanced_techniques.tsv'))
+assert payload == blob.ljust(movie_subs.CAPACITY, b'\0')
+assert blob[:4] == b'MOV1'
+events = []
+for off in range(4, atlas, 12):
+    picture, shift, panel, first, second, stop = struct.unpack_from('<HhhHHH', blob, off)
+    if picture == 65535:
+        break
+    assert not stop and (first or not second)
+    assert not events or events[-1] < picture
+    events.append(picture)
+    for ptr in (first, second):
+        while ptr:
+            assert off < ptr < atlas and ptr % 4 == 0
+            x, y, glyph = struct.unpack_from('<HBB', blob, ptr)
+            if x == 65535:
+                break
+            assert x < 320 and y + 14 <= 240 and atlas + 32 * (glyph + 1) <= len(blob)
+            ptr += 4
+assert picture == 65535 and events[0] == 1 and events[-1] <= 3271
+print('PASS movie subtitles: %d events, %d bytes' % (len(events), len(blob)))

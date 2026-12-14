@@ -1,0 +1,93 @@
+id	first	end	role	x	y	en
+AT001	1	37	Profile	169	89	Nickname | Namiki’s Bearded Puyoman
+AT092	1	37	Profile	169	119	Age | 20
+AT093	1	37	Profile	219	119	Occupation | College student
+AT094	1	37	Profile	169	151	Played | 2 years
+AT095	1	37	Profile	219	151	Per day | 5 hours
+AT003	49	85	Profile	14	89	Nickname | Puyo Matsu
+AT096	49	85	Profile	14	119	Age | 16
+AT097	49	85	Profile	64	119	Occupation | High school student
+AT098	49	85	Profile	14	151	Played | 3 years
+AT099	49	85	Profile	64	151	Per day | 5 hrs to all day
+AT005	93	163	Name	160	12	Puyo Master  •  1996 Tokyo Toy Show
+AT006	93	119	Talk	160	224	I’m Hiroo Tanaka.
+AT007	122	163	Talk	160	224	I’ll show you how I play!
+AT008	172	244	Name	160	12	Puyo Master  •  Bayoeen Tour ’96
+AT009	177	201	Talk	160	224	I’m Teruhisa Matsukane.
+AT010	201	242	Talk	160	224	I’ll show you what makes me Japan’s best!
+AT013	302	347	Title	160	200	Advanced Techniques
+AT014	359	404	TitleTop	160	112	How to survive an early attack
+AT015	355	374	Talk	164	146	Here we go!
+AT016	374	439	Talk	164	146	What do their opening moves tell us?
+AT017	449	483	Talk	164	135	1P’s building a transition.
+AT018	483	505	Talk	164	135	Right, a transition.
+AT019	508	531	Talk	164	135	They’re stacking fast.
+AT020	531	554	Talk	164	135	2P strikes early!
+AT021	554	582	Talk	164	135	A two-chain double! Fast!
+AT022	582	615	Talk	164	149	But 1P saw it coming.
+AT023	584	615	Name	164	115	Offset cancels Nuisance Puyo
+AT024	615	659	Talk	164	135	Right. That’s why he built so high.
+AT025	662	686	Talk	164	135	Clever strategy.
+AT026	686	704	Talk	164	135	It is.
+AT027	705	728	Talk	164	135	A six-chain!
+AT028	728	756	Talk	164	135	As for 2P…
+AT029	761	794	Talk	164	135	He’s in trouble now.
+AT030	797	863	Talk	164	135	That’s how you weather an early attack.
+AT032	906	924	Talk	164	143	We’re off!
+AT033	914	957	TitleTop	160	112	Watch out for the All Clear!
+AT034	924	944	Talk	164	146	Oh, the blue Puyo…
+AT035	944	969	Talk	164	146	Gone! An All Clear!
+AT036	969	1001	Talk	164	135	Don’t miss that All Clear.
+AT037	1001	1034	Talk	164	135	It comes up a lot. Watch for it!
+AT038	1035	1085	Talk	164	135	Look how high 2P’s stack is already.
+AT039	1085	1100	Talk	164	135	It sure is.
+AT040	1100	1133	Talk	164	135	He’s setting up a counter.
+AT041	1137	1189	Talk	164	135	He takes a Rock Puyo hit on purpose
+AT042	1189	1217	Talk	164	135	and then sets off his chain.
+AT043	1217	1257	Talk	164	135	It’s quite a sight when it works.
+AT044	1262	1289	Talk	164	135	What about 1P?
+AT045	1289	1322	Talk	164	135	Well, 1P’s checking
+AT046	1322	1379	Talk	164	135	that 2P can’t use his All Clear bonus yet.
+AT047	1379	1425	Talk	164	135	Meanwhile, he’s extending his chain.
+AT048	1425	1461	Talk	164	135	It’s all part of the plan.
+AT049	1461	1489	Talk	164	135	1P used his! He did!
+AT050	1489	1527	Talk	164	135	And 2P counters right away!
+AT051	1527	1547	Talk	164	135	There it goes!
+AT052	1547	1574	Talk	164	135	A powerful four-chain!
+AT053	1575	1605	Talk	164	135	But wait…!
+AT054	1605	1631	Talk	164	135	Here comes 1P!
+AT055	1631	1675	Talk	164	135	What a brilliant play by 1P!
+AT056	1675	1707	Talk	164	135	An eight-chain!
+AT057	1713	1769	Talk	164	135	Here comes a star! 2P fires a four-chain,
+AT058	1772	1801	Talk	164	135	but it’s no match for that.
+AT059	1802	1856	Talk	164	135	Strategy won that one, plain and simple.
+AT060	1856	1875	Talk	164	113	Right.
+AT061	1878	1898	Talk	160	147	Here we go!
+AT062	1882	1925	TitleTop	160	112	Draw out their chain, then strike!
+AT063	1898	1960	Talk	164	146	Both openings look standard, don’t they?
+AT064	1960	1979	Talk	164	135	I’d say so.
+AT065	1980	2020	Talk	164	135	1P’s building a staircase.
+AT066	2020	2067	Talk	164	135	2P’s got an interesting sandwich setup.
+AT067	2067	2093	Talk	164	135	You rarely see that.
+AT068	2093	2143	Talk	164	135	Yeah, that’s an unusual build from Matsukane.
+AT069	2143	2192	Talk	164	135	And 1P’s already making a move.
+AT070	2192	2228	Talk	164	135	This is where the match turns.
+AT071	2228	2247	Talk	164	135	What’s he doing?
+AT072	2247	2309	Talk	164	135	We call that forcing your opponent to fire.
+AT073	2309	2345	Talk	164	135	See how 2P takes the bait?
+AT074	2345	2382	Talk	164	135	Right. Seems early.
+AT075	2386	2433	Talk	164	135	You break up their planned chain
+AT076	2433	2457	Talk	164	135	and make them fire early.
+AT077	2457	2504	Talk	164	135	Then you take your fill of Nuisance Puyo…
+AT078	2504	2540	Talk	164	135	and give it right back!
+AT079	2540	2584	Talk	164	135	Sneaky! Here comes the payback!
+AT080	2678	2756	Title	160	218	Compile hosts Puyo tournaments all year round.
+AT081	2759	2790	Name	160	167	Spring  •  All-Japan Puyo Masters
+AT082	2790	2822	Name	160	165	Summer  •  Bayoeen Tour
+AT083	2822	2855	Name	160	165	Fall  •  Seniors’ Tournament
+AT084	2855	2889	Name	160	165	Winter  •  Puyo Meijin Title Match
+AT085	2895	2949	Title	160	26	We also hold events all across Japan.
+AT086	2987	3036	Title	160	211	Hone your skills and become a Puyo Master!
+AT087	3045	3071	Talk	160	220	Puyo players across Japan!
+AT088	3071	3103	Talk	160	220	Take us on anytime!
+AT089	3046	3143	Name	160	188	We’re waiting for your challenge!
