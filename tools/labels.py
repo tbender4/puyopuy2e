@@ -156,9 +156,8 @@ TINY = {        # 3x5 capitals for Nomi's tiny "I'm here" icon and CHAIN
 }
 
 
-def apply_chain(streams):
-    # れんさ next to the chain count in play: a 3x1 sprite, tiles 0x78-0x7a of stream
-    # 0x83f2b (VRAM 0x378); colour 6 with a dark (2) shadow, like the kana
+def chain_img():
+    """24x8 CHAIN sprite (colour 6 with dark 2 shadow), replacing れんさ next to the chain count."""
     img = [[0] * 24 for _ in range(8)]
     x0 = 1
     for k, ch in enumerate("CHAIN"):
@@ -170,7 +169,13 @@ def apply_chain(streams):
                     for dy, dx in ((1, 0), (0, 1), (1, 1)):
                         if img[yy + dy][xx + dx] == 0:
                             img[yy + dy][xx + dx] = 2
-    put_tiles(streams.get(0x83f2b), img, [[0x78, 0x79, 0x7a]])
+    return img
+
+
+def apply_chain(streams):
+    # れんさ next to the chain count in play: a 3x1 sprite, tiles 0x78-0x7a of stream
+    # 0x83f2b (VRAM 0x378); colour 6 with a dark (2) shadow, like the kana
+    put_tiles(streams.get(0x83f2b), chain_img(), [[0x78, 0x79, 0x7a]])
     apply_offset(streams)
 
 

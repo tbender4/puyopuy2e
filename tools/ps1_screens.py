@@ -742,6 +742,17 @@ def nomi_face(face):
     return bytes(d)
 
 
+def mjb_chain(mjb):
+    """MJB.DAT (256x144 4bpp HUD sheet): 24x8 れんさ at (0, 72) -> CHAIN (same palette indices 6/2 as arcade)."""
+    w, h = struct.unpack_from('<2H', mjb)
+    assert (w, h) == (256, 144) and len(mjb) == 4 + w * h // 2
+    d = bytearray(mjb)
+    for y, row in enumerate(labels.chain_img()):
+        o = 4 + (72 + y) * (w // 2)
+        d[o:o + 12] = bytes(row[x] | row[x + 1] << 4 for x in range(0, 24, 2))
+    return bytes(d)
+
+
 def nomi_allface(allface):
     """GM/ALLFACE.DAT: 38 raw 80x56 4bpp rival portraits; slot 3 is Nomi (same pixels as FACE.DAT 3 frame 3)"""
     d = bytearray(allface)

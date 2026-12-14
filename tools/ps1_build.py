@@ -208,7 +208,8 @@ def build(src_bin):
         screens['OPT/HUTUU.SPR'], screens['OPT/OP_PUYO.SPR'] = ps1_screens.apply_opt_sprites(
             ps1_iso.read_file(f, 'OPT/HUTUU.SPR', entries), ps1_iso.read_file(f, 'OPT/OP_PUYO.SPR', entries))
         screens[ps1_screens.EFFECT01] = ps1_screens.thirty_minutes(ps1_iso.read_file(f, ps1_screens.EFFECT01, entries))
-        screens['GM/ALLFACE.DAT'] =ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
+        screens['MJB.DAT'] = ps1_screens.mjb_chain(ps1_iso.read_file(f, 'MJB.DAT', entries))
+        screens['GM/ALLFACE.DAT'] = ps1_screens.nomi_allface(ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries))
         fld = ps1_iso.read_file(f, 'SHOW/SHOW.FLD', entries)
         show_ents = ps1_screens.show_unpack(fld)
         ps1_credits.apply_ents(show_ents)

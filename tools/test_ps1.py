@@ -253,9 +253,16 @@ for name, specs in ps1_build.ARCHIVE_SPRITES.items():
         assert changed == expected[name][k], (name, k, changed)
 with open(src, 'rb') as f:
     oaf = ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries)
+    omjb = ps1_iso.read_file(f, 'MJB.DAT', entries)
 naf = repl['GM/ALLFACE.DAT']
 assert len(oaf) == len(naf) and [k for k in range(38) if oaf[k * 2240:(k + 1) * 2240] != naf[k * 2240:(k + 1) * 2240]] == [3]
-print('PASS archive sprites: only the records with Japanese text replaced')
+import labels
+nmjb = repl['MJB.DAT']
+assert len(omjb) == len(nmjb)
+mjb_diff = [i for i in range(len(omjb)) if omjb[i] != nmjb[i]]
+assert mjb_diff and all(0 <= (i - 4) % 128 < 12 and 72 <= (i - 4) // 128 < 80 for i in mjb_diff), 'MJB.DAT changed outside 24x8 CHAIN'
+assert [[nmjb[4 + (72 + y) * 128 + x // 2] >> 4 * (x & 1) & 15 for x in range(24)] for y in range(8)] == labels.chain_img()
+print('PASS archive sprites + MJB.DAT CHAIN: only the records with Japanese text replaced')
 
 # 6. SHOW/SHOW.FLD: skit signs/captions/SFX + 5 staff rolls replaced, zero VRAM overlap
 with open(src, 'rb') as f:
