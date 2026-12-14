@@ -1043,6 +1043,16 @@ def end_bad_tower(pat, tbl):
                 new[y][x] == 1 and not any(0 <= y + dy < 224 and 0 <= x + dx < 320 and old[y + dy][x + dx] in (2, 3, 4, 5, 6)
                                            for dy in range(-2, 3) for dx in range(-2, 3))):
                 new[y][x] = 7
+    # Continue the arch and rim hidden by 様 and its shadow, using the tower's palette.
+    tower = (
+        '2443', '3432', '124321', '134312', '1244212', '1343122',
+        '12442122', '13431222', '124421222', '134312221',
+        '1244212221', '1343122211', '1342122111',
+        '431222111', '21221111', '2221111', '21111',
+        '11', '2344', '4443', '344', '2',
+    )
+    for y, row in enumerate(tower, 110):
+        new[y][320 - len(row):] = map(int, row)
     H, W = 224, 320
     mask = [[0] * W for _ in range(H)]
     for ch, *rest in (

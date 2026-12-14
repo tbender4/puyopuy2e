@@ -52,6 +52,12 @@ with open(src, 'rb') as f:
 print('PASS Form 1 encoder reproduces %d original sectors' % len(checked))
 
 repl = ps1_build.build(src)
+# The exposed tower must reach the rim without a gap where the Japanese text was.
+ending = repl['OP/END.DAT']
+tower = ps1_screens.map_img(ps1_lz.entry(ending, 2), ps1_lz.entry(ending, 3), 0)
+for y in range(110, 132):
+    left = max(310, 315 - (y - 110) // 2)
+    assert max(tower[y][left:]) <= 6, ('tower gap', y)  # Sky and lettering use indices 7 and up.
 movie_files = repl.copy()
 sectors = movie_subs.prepare(src, movie_files)
 allowed = {ps1_iso.LICENSE_LBA, *range(movie_subs.FIRST_SECTOR, movie_subs.FIRST_SECTOR + 8)}
