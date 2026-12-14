@@ -186,6 +186,7 @@ python3 tools/test_ps1.py [ORIGINAL_BIN]
 - Character names: *Super Puyo Puyo 2* English translation by J2e Translations.
 - Cutscene sign/caption wording: adapted from Domino054's
   [translated cutscene videos](https://youtu.be/aKZwf3sSVWM).
+- Further proofreading and polish by Takaokun.
 - Staff roll names: shared Compile staff matched to
   [MobyGames Saturn credits](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/sega-saturn/);
   PS1-specific staff and voice cast (Minako Ozawa, Yushiro Otsuka, Takafumi Tanida, Cosmos

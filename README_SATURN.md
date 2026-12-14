@@ -149,6 +149,7 @@ uses the v1.1 ROM in the repository root. [Test coverage](docs/saturn.md#tests)
 - Saturn port by thomasbender (tbender4).
 - Character names follow the *Super Puyo Puyo 2* English translation by J2e Translations.
 - Skit subtitle wording adapted from [Domino054's translated cutscene videos](https://youtu.be/aKZwf3sSVWM).
+- Further proofreading and polish by Takaokun.
 - Staff roll names follow the [MobyGames Saturn credits](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/sega-saturn/).
 - Text fonts are [Spleen](https://github.com/fcambus/spleen) 8x16 and 6x12 by Frederic Cambus
   ([BSD 2-clause license](font/LICENSE-spleen)).
