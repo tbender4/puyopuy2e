@@ -234,7 +234,8 @@ Technical notes on the game: [docs/notes.md](docs/notes.md).
 
 ## Credits and license
 
-- Translation and hacking: Zanac (Vanni Brutto).
+- English character profiles from [SEGA AGES Puyo Puyo 2](https://www.nintendo.com/us/store/products/sega-ages-puyo-puyo-2-switch/).
+- Upstream arcade patch and hacking by Zanac (Vanni Brutto).
 - Character names: from the Super Puyo Puyo 2 English translation by J2e Translations.
 - Staff names (Mega Drive, Saturn, and PlayStation staff rolls): romanized as
   [MobyGames](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/) credits them,
@@ -249,7 +250,6 @@ Technical notes on the game: [docs/notes.md](docs/notes.md).
   (`logo_puyo.png`, in the colours of the original logo).
 - Big lettering of `assets/gfx`: drawn with Poppins Bold (SIL Open Font License) by the
   maintainer script; the font itself is not part of the project.
-- *Puyo Puyo 2* © Compile 1994, Sega. This project distributes no game data: the build
-  starts from your own `puyopuy2.zip`.
+- *Puyo Puyo 2* © Compile 1994, Sega. No game data is distributed.
 - License: Thomas Bender's contributions are MIT licensed. Zanac's upstream code has no
   license and is not covered; [LICENSE](LICENSE) lists what else it excludes.

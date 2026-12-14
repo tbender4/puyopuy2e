@@ -83,7 +83,6 @@ puyo2mdlink is still changing, so there is no patch for this one in the releases
 - The 2P join-in banner
 - The ending record
 - The ending staff roll
-  - credits sourced from [MobyGames](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/genesis/)
 
 ## Screenshots
 
@@ -99,3 +98,19 @@ puyo2mdlink is still changing, so there is no patch for this one in the releases
 | Options | ![](screenshots/md/options_jp.png) | ![](screenshots/md/options_en.png) |
 | Tutorial | ![](screenshots/md/tutorial_jp.png) | ![](screenshots/md/tutorial_en.png) |
 | Staff roll | ![](screenshots/md/credits_jp.png) | ![](screenshots/md/credits_en.png) |
+
+## Credits and license
+
+- English character profiles from [SEGA AGES Puyo Puyo 2](https://www.nintendo.com/us/store/products/sega-ages-puyo-puyo-2-switch/).
+- Upstream arcade patch and hacking by Zanac (Vanni Brutto).
+- Mega Drive port by thomasbender (tbender4).
+- Character names follow the *Super Puyo Puyo 2* English translation by J2e Translations.
+- Staff roll romanization by [MobyGames](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/genesis/).
+- Font by Frederic Cambus, [Spleen](https://github.com/fcambus/spleen) 8x16,
+  licensed under the [BSD 2-Clause License](font/LICENSE-spleen).
+- The title logo uses the "Puyo Puyo" lettering from `assets/puyopuyo_logo.jpg`
+  (`logo_puyo.png`, in the colours of the original logo).
+- Large lettering in `assets/gfx` was drawn with Poppins Bold (SIL Open Font License).
+- *Puyo Puyo 2* © Compile 1994, Sega. No game data is distributed.
+- Thomas Bender's contributions are MIT licensed. See [LICENSE](LICENSE) for exclusions,
+  including Zanac's upstream code, which has no license.

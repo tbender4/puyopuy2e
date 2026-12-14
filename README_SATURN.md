@@ -145,8 +145,12 @@ uses the v1.1 ROM in the repository root. [Test coverage](docs/saturn.md#tests)
 
 ## Credits
 
-- Zanac (Vanni Brutto) translated the arcade game. thomasbender (tbender4) made the console ports.
-- Character names follow J2e Translations’ English version of *Super Puyo Puyo 2*.
-- Staff names follow the [MobyGames Saturn credits](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/sega-saturn/).
-- The 8×16 and 6×12 fonts are [Spleen](https://github.com/fcambus/spleen) by Frederic Cambus ([BSD 2-clause license](font/LICENSE-spleen)).
+- Upstream arcade patch and hacking by Zanac (Vanni Brutto).
+- Saturn port by thomasbender (tbender4).
+- Character names follow the *Super Puyo Puyo 2* English translation by J2e Translations.
+- Skit subtitle wording adapted from [Domino054's translated cutscene videos](https://youtu.be/aKZwf3sSVWM).
+- Staff roll names follow the [MobyGames Saturn credits](https://www.mobygames.com/game/13047/puyo-puyo-2/credits/sega-saturn/).
+- Text fonts are [Spleen](https://github.com/fcambus/spleen) 8x16 and 6x12 by Frederic Cambus
+  ([BSD 2-clause license](font/LICENSE-spleen)).
+- No game data is distributed.
 - [Project credits and license](README.md#credits-and-license)

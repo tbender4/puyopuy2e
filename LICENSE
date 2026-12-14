@@ -7,6 +7,8 @@ as recorded in the git history. It does not cover:
 - code and other work by Vanni Brutto (Zanac), the upstream author
   (https://github.com/zanac/puyopuy2e), which is published without a license;
   all rights to it remain with him;
+- the English character profiles from SEGA AGES Puyo Puyo 2 used in the arcade
+  and Mega Drive patches;
 - the wording of the Saturn subtitles in text/subtitles_en.py, which starts from
   Domino054's translated cutscene videos and is used here with permission;
 - the Spleen fonts in font/ (BSD 2-clause license, see font/LICENSE-spleen);
