@@ -267,7 +267,8 @@ def main():
         labels = {p: f'{PLATFORMS[p]} {versions[p][0]}' for p in PLATFORMS if p in versions}
         body = release_notes(repo=args.repo, tag=args.tag, prev_tag=prev_tag, commits=commits,
                              updated=[labels[p] for p in labels if versions[p][1]])
-        title = ' | '.join(labels.values())
+        title_prefixes = {'arcade': 'C2', 'md': 'MD', 'saturn': 'SS', 'ps1': 'PS'}
+        title = ' | '.join(f'{title_prefixes[p]} {versions[p][0]}' for p in labels)
         url = publish_github_release(
             args.repo, args.tag, files, token,
             title=title, body=body, draft=args.draft, target=args.target,
