@@ -6,7 +6,7 @@ TBL: u16 map count, u16 size, u16 word offsets (from the offset list); a map is 
 A cell may start at any even u, so text is drawn as strips of 8-px characters: a cell at u = 8k shows
 characters k and k+1 of a strip. The strips cover every character pair the English lines need, which fits
 far more text into the sheet than whole tiles would (same file sizes)."""
-import os, struct
+import math, os, struct
 from collections import Counter, defaultdict
 import font, gfx, labels, levels, logo, md_screens, png, skit_art, saturn_ui, titles
 
@@ -942,15 +942,199 @@ def title_logo(spr):
     return bytes(d)
 
 
-def end_bad_tower(pat, tbl, fg):
-    """OP/END.DAT 2/3 (Normal bad end): keep all original art on both layers; caption-translate
-    めざせ頂上（てっぺん）サタン様 / ぺっ / おしまい in the free sky and horizon space.
-    Background pixels hidden behind the static foreground layer are cleared to sky blue for tile/LZ room."""
+# Custom rounded vector-stroke glyphs for OP/END.DAT (Normal bad end) in normalized [0..1] x [0..1]
+_END_BRUSH = {
+    'A': (((0.10, 0.96), (0.50, 0.04)), ((0.50, 0.04), (0.90, 0.96)), ((0.28, 0.62), (0.72, 0.62))),
+    'a': (((0.08, 0.96), (0.50, 0.04)), ((0.50, 0.04), (0.92, 0.96)), ((0.24, 0.66), (0.76, 0.66))),
+    'I': (((0.50, 0.05), (0.50, 0.95)),),
+    'M': (((0.10, 0.96), (0.12, 0.06)), ((0.12, 0.06), (0.50, 0.56)),
+          ((0.50, 0.56), (0.88, 0.06)), ((0.88, 0.06), (0.90, 0.96))),
+    'F': (((0.18, 0.96), (0.18, 0.06)), ((0.18, 0.06), (0.86, 0.06)), ((0.18, 0.48), (0.72, 0.48))),
+    'O': (((0.50, 0.04), (0.04, 0.04), (0.04, 0.96), (0.50, 0.96)),
+          ((0.50, 0.96), (0.96, 0.96), (0.96, 0.04), (0.50, 0.04))),
+    'R': (((0.16, 0.96), (0.16, 0.06)),
+          ((0.16, 0.06), (0.92, 0.04), (0.92, 0.52), (0.16, 0.52)), ((0.48, 0.52), (0.88, 0.96))),
+    'T': (((0.08, 0.06), (0.92, 0.06)), ((0.50, 0.06), (0.50, 0.96))),
+    'H': (((0.16, 0.05), (0.16, 0.95)), ((0.84, 0.05), (0.84, 0.95)), ((0.16, 0.50), (0.84, 0.50))),
+    'E': (((0.18, 0.06), (0.18, 0.94)), ((0.18, 0.06), (0.86, 0.06)),
+          ((0.18, 0.49), (0.74, 0.49)), ((0.18, 0.94), (0.86, 0.94))),
+    'P': (((0.18, 0.96), (0.18, 0.06)), ((0.18, 0.06), (0.94, 0.04), (0.94, 0.56), (0.18, 0.55))),
+    'L': (((0.18, 0.05), (0.18, 0.94)), ((0.18, 0.94), (0.86, 0.94))),
+    'D': (((0.16, 0.06), (0.16, 0.94)), ((0.16, 0.06), (0.96, 0.06), (0.96, 0.94), (0.16, 0.94))),
+    'S': (((0.84, 0.16), (0.64, -0.02), (0.12, 0.04), (0.14, 0.28)),
+          ((0.14, 0.28), (0.16, 0.50), (0.86, 0.48), (0.86, 0.74)),
+          ((0.86, 0.74), (0.86, 0.98), (0.34, 1.00), (0.12, 0.84))),
+    'N': (((0.16, 0.96), (0.16, 0.06)), ((0.16, 0.06), (0.84, 0.94)), ((0.84, 0.94), (0.84, 0.05))),
+    '!': (((0.50, 0.05), (0.50, 0.65)), ((0.50, 0.90), (0.50, 0.91))),
+}
+_END_STRAIGHT = {
+    'T': (((0.06, 0.06), (0.94, 0.06)), ((0.50, 0.06), (0.50, 0.94))),
+    'H': (((0.14, 0.06), (0.14, 0.94)), ((0.86, 0.06), (0.86, 0.94)), ((0.14, 0.50), (0.86, 0.50))),
+    'E': (((0.18, 0.06), (0.18, 0.94)), ((0.18, 0.06), (0.86, 0.06)),
+          ((0.18, 0.50), (0.76, 0.50)), ((0.18, 0.94), (0.86, 0.94))),
+    'N': (((0.14, 0.94), (0.14, 0.06)), ((0.14, 0.06), (0.86, 0.94)), ((0.86, 0.94), (0.86, 0.06))),
+    'D': (((0.16, 0.06), (0.16, 0.94)), ((0.16, 0.06), (0.94, 0.06), (0.94, 0.94), (0.16, 0.94))),
+}
+
+
+def _end_stroke(mask, pts, r):
+    """Exact continuous signed-distance rasterization to smooth rounded capsules (zero discrete stamp lips)."""
+    h, w, n, r2 = len(mask), len(mask[0]), len(pts), r * r
+    if n == 2:
+        poly = pts
+    else:
+        poly = []
+        for s in range(17):
+            t, u = s / 16.0, 1.0 - s / 16.0
+            if n == 3:
+                poly.append((u * u * pts[0][0] + 2 * u * t * pts[1][0] + t * t * pts[2][0],
+                             u * u * pts[0][1] + 2 * u * t * pts[1][1] + t * t * pts[2][1]))
+            else:
+                poly.append((u ** 3 * pts[0][0] + 3 * u * u * t * pts[1][0] + 3 * u * t * t * pts[2][0] + t ** 3 * pts[3][0],
+                             u ** 3 * pts[0][1] + 3 * u * u * t * pts[1][1] + 3 * u * t * t * pts[2][1] + t ** 3 * pts[3][1]))
+    segs = [(poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]) for i in range(len(poly) - 1)]
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    for py in range(max(0, int(math.floor(min(ys) - r - 1))), min(h, int(math.ceil(max(ys) + r + 1)) + 1)):
+        fy = py + 0.5
+        for px in range(max(0, int(math.floor(min(xs) - r - 1))), min(w, int(math.ceil(max(xs) + r + 1)) + 1)):
+            fx = px + 0.5
+            for ax, ay, bx, by in segs:
+                vx, vy = bx - ax, by - ay
+                l2 = vx * vx + vy * vy
+                t = 0.0 if l2 == 0.0 else max(0.0, min(1.0, ((fx - ax) * vx + (fy - ay) * vy) / l2))
+                if (fx - ax - t * vx) ** 2 + (fy - ay - t * vy) ** 2 <= r2:
+                    mask[py][px] = 1
+                    break
+
+
+def _clean_nubs(mask):
+    """Remove any isolated 1px nub (fill pixel with <= 1 cardinal neighbor)."""
+    h, w = len(mask), len(mask[0])
+    drop = [(x, y) for y in range(h) for x in range(w) if mask[y][x]
+            and sum(1 for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                    if 0 <= x + dx < w and 0 <= y + dy < h and mask[y + dy][x + dx]) <= 1]
+    for x, y in drop:
+        mask[y][x] = 0
+
+
+def _end_glyph(mask, ch, x, y, w, h, r, tilt=0.0, table=_END_BRUSH):
+    ca, sa = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+    cx, cy = x + w * 0.5, y + h * 0.5
+    for stroke in table[ch]:
+        _end_stroke(mask, [((x + u * w - cx) * ca - (y + v * h - cy) * sa + cx,
+                            (x + u * w - cx) * sa + (y + v * h - cy) * ca + cy) for u, v in stroke], r)
+
+
+def end_bad_top(pat, tbl):
+    """OP/END.DAT 0/1 (Normal bad end): remove てっぺん furigana, replace ぺっ -> glossy PTOO! behind Arle
+    (zero Arle pixels touched) and おしまい -> rounded THE END with subtle corner anti-aliasing."""
     old = map_img(pat, tbl, 0)
-    new = [[7 if y < 160 and fg[y][x] else old[y][x] for x in range(320)] for y in range(224)]
-    for text, x0, y0 in (('AIM FOR THE TOP!', 234, 8), ('TO LORD SATAN!', 237, 20),
-                         ('PTOO!', 224, 181), ('THE END', 140, 179)):
-        skit_art._word(new, text, x0, y0, 12, True)
+    new = [r[:] for r in old]
+    for y in range(12, 40):                                             # てっぺん (furigana above Arle's hair)
+        new[y][148:224] = [0] * 76
+    for y in range(184, 218):                                           # おしまい
+        new[y][106:215] = [0] * 109
+    pe = {(x, y) for y in range(112, 184) for x in range(190, 290) if new[y][x] in (10, 11, 12, 15)}
+    for x, y in pe:
+        new[y][x] = 0
+    pe_edge = {(x + dx, y + dy) for x, y in pe for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+               if 0 <= x + dx < 320 and 0 <= y + dy < 224 and new[y + dy][x + dx] == 1
+               and not any(0 <= x + dx + ddx < 320 and 0 <= y + dy + ddy < 224
+                           and new[y + dy + ddy][x + dx + ddx] not in (0, 1)
+                           for ddy in (-1, 0, 1) for ddx in (-1, 0, 1))}
+    for x, y in pe_edge:
+        new[y][x] = 0
+    H, W = 224, 320
+    pmask = [[0] * W for _ in range(H)]
+    for args in (('P', 196, 138, 17, 35, 3.6, -7), ('T', 215, 134, 16, 33, 3.4, -3),
+                 ('O', 233, 137, 17, 33, 3.6, 4), ('O', 252, 134, 17, 33, 3.6, -5),
+                 ('!', 273, 129, 9, 36, 3.3, 8)):
+        _end_glyph(pmask, *args)
+    _clean_nubs(pmask)
+    player = [[0] * W for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            if pmask[y][x]:
+                be = (y + 2 >= H or not pmask[y + 2][x]) or (x + 2 >= W or not pmask[y][x + 2])
+                bd = (y + 1 >= H or not pmask[y + 1][x]) and (x + 1 >= W or not pmask[y][x + 1])
+                player[y][x] = 12 if bd else 11 if be else 10
+    player = labels.ring(player, 1, {10, 11, 12})
+    gmask = [[0] * W for _ in range(H)]
+    for pts in (((199, 145), (199, 152)), ((205, 140), (210, 141)), ((218, 136), (224, 135)),
+                ((236, 143), (239, 139), (244, 139)), ((255, 141), (258, 137), (263, 136)), ((278, 134), (277, 142))):
+        _end_stroke(gmask, pts, 0.7)
+    for y in range(H):
+        for x in range(W):
+            if gmask[y][x] and player[y][x] == 10:
+                player[y][x] = 15
+            if player[y][x] and not new[y][x]:                          # strictly behind Arle
+                new[y][x] = player[y][x]
+    emask = [[0] * W for _ in range(H)]
+    for ch, x in (('T', 108), ('H', 124), ('E', 140), ('E', 162), ('N', 177), ('D', 193)):
+        _end_glyph(emask, ch, x, 190, 12 if ch == 'E' else 13, 22, 2.3, 0, _END_STRAIGHT)
+    _clean_nubs(emask)
+    elayer = [[0] * W for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            if emask[y][x]:
+                co = sum(1 for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                         if not (0 <= x + dx < W and 0 <= y + dy < H and emask[y + dy][x + dx]))
+                elayer[y][x] = 8 if co >= 2 else 4
+    elayer = labels.ring(elayer, 1, {4, 8})
+    for y in range(H):
+        for x in range(W):
+            if elayer[y][x]:
+                new[y][x] = elayer[y][x]
+    return [changed_cells(old, new)]
+
+
+def end_bad_tower(pat, tbl):
+    """OP/END.DAT 2/3 (Normal bad end): めざせ頂上サタン様 -> custom rounded AIM FOR THE TOP! / TO LORD SATAN!"""
+    old = map_img(pat, tbl, 0)
+    new = [r[:] for r in old]
+    for y in range(134):
+        for x in range(320):
+            if new[y][x] in (13, 14) or (
+                new[y][x] == 1 and not any(0 <= y + dy < 224 and 0 <= x + dx < 320 and old[y + dy][x + dx] in (2, 3, 4, 5, 6)
+                                           for dy in range(-2, 3) for dx in range(-2, 3))):
+                new[y][x] = 7
+    H, W = 224, 320
+    mask = [[0] * W for _ in range(H)]
+    for args in (
+        ('A', 9, 25, 22, 68, 2.5, -5), ('I', 35, 21, 10, 61, 2.5, -3), ('M', 49, 16, 27, 54, 2.5, -3),
+        ('F', 83, 10, 16, 42, 2.3, -2), ('O', 102, 8, 17, 38, 2.3, 0), ('R', 123, 7, 16, 36, 2.3, -1),
+        ('T', 149, 7, 16, 36, 2.3, 0), ('H', 168, 7, 16, 37, 2.3, 0), ('E', 188, 8, 15, 37, 2.3, 1),
+        ('T', 213, 9, 18, 39, 2.3, 0), ('O', 234, 10, 19, 39, 2.3, 2), ('P', 257, 11, 18, 40, 2.3, 3),
+        ('!', 282, 10, 10, 41, 2.4, 5),
+        ('T', 194, 54, 12, 25, 2.2, 0), ('O', 210, 54, 13, 25, 2.2, 1),
+        ('L', 234, 54, 12, 26, 2.2, 0), ('O', 250, 55, 14, 26, 2.2, 2),
+        ('R', 268, 56, 14, 27, 2.2, 3), ('D', 286, 58, 14, 27, 2.2, 4),
+        ('S', 229, 85, 12, 26, 2.1, 0), ('a', 243, 86, 15, 27, 2.0, 1),
+        ('T', 259, 87, 11, 26, 2.1, 2), ('a', 271, 88, 15, 27, 2.0, 3),
+        ('N', 288, 90, 13, 27, 2.1, 4), ('!', 305, 91, 7, 27, 2.1, 6),
+    ):
+        _end_glyph(mask, *args)
+    _clean_nubs(mask)
+    edge = [[0] * W for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            if mask[y][x]:
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    if 0 <= y + dy < H and 0 <= x + dx < W and not mask[y + dy][x + dx]:
+                        edge[y + dy][x + dx] = 1
+    for y in range(H):
+        for x in range(W):
+            if (mask[y][x] or edge[y][x]) and y + 3 < H and x + 3 < W and new[y + 3][x + 3] == 7:
+                new[y + 3][x + 3] = 14
+    for y in range(H):
+        for x in range(W):
+            if new[y][x] in (7, 14):
+                if edge[y][x]:
+                    new[y][x] = 1
+                elif mask[y][x]:
+                    co = sum(1 for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                             if not (0 <= x + dx < W and 0 <= y + dy < H and mask[y + dy][x + dx]))
+                    new[y][x] = 14 if co >= 2 else 13
     return [changed_cells(old, new)]
 
 

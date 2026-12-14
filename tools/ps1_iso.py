@@ -57,7 +57,7 @@ def parse_iso(f):
                         count = (esize + SECTOR_USER - 1) // SECTOR_USER
                         if elba + count > sectors:
                             raise ValueError(f'{full} extends past the end of the disc')
-                        entries[full] = {'lba': elba, 'size': esize, 'sectors': count, 'dir': (lba + s, i)}
+                        entries[full] = {'lba': elba, 'size': esize, 'sectors': count}
                 i += n
 
     pvd = _user(f, 16)
@@ -84,17 +84,8 @@ def patch_iso(src_bin, out_bin, replacements, region='us'):
         entries = parse_iso(f)
         for name, data in replacements.items():
             e = entries[name]
-            if len(data) > e['sectors'] * SECTOR_USER:
-                raise SystemExit('%s: outgrew %d sectors (%d -> %d bytes)' % (name, e['sectors'], e['size'], len(data)))
             if len(data) != e['size']:
-                dlba, doff = e['dir']
-                f.seek(dlba * SECTOR_RAW)
-                raw = f.read(SECTOR_RAW)
-                sec = bytearray(raw[DATA:DATA + SECTOR_USER])
-                struct.pack_into('<I', sec, doff + 10, len(data))
-                struct.pack_into('>I', sec, doff + 14, len(data))
-                f.seek(dlba * SECTOR_RAW)
-                f.write(encode_form1_sector(raw, bytes(sec)))
+                raise SystemExit('%s: size changed (%d -> %d bytes)' % (name, e['size'], len(data)))
             for i in range(e['sectors']):
                 f.seek((e['lba'] + i) * SECTOR_RAW)
                 raw = f.read(SECTOR_RAW)

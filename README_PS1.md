@@ -174,9 +174,10 @@ python3 tools/test_ps1.py [ORIGINAL_BIN]
 | 2P VS match | ![](screenshots/ps1/match_jp.png) | ![](screenshots/ps1/match_en.png) |
 | 2P rule select | ![](screenshots/ps1/rules_jp.png) | ![](screenshots/ps1/rules_en.png) |
 | Rule editor | ![](screenshots/ps1/editor_jp.png) | ![](screenshots/ps1/editor_en.png) |
-| Cutscene sign | ![](screenshots/ps1/skit_jp.png) | ![](screenshots/ps1/skit_en.png) |
+| Cutscene caption & subtitles | ![](screenshots/ps1/skit_jp.png) | ![](screenshots/ps1/skit_en.png) |
 | Tutorial | ![](screenshots/ps1/tutorial_jp.png) | ![](screenshots/ps1/tutorial_en.png) |
 | Adv. Techniques | ![Original video about surviving an early attack](screenshots/ps1/video_jp.png) | ![English captions reading “How to survive an early attack” and “What do their opening moves tell us?”](screenshots/ps1/video_en.png) |
+| Low-score ending | ![](screenshots/ps1/bad_end_jp.png) | ![](screenshots/ps1/bad_end_en.png) |
 
 ## Credits
 
