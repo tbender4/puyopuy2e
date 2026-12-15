@@ -107,6 +107,7 @@ public static class Crc32File {
     $temp = Join-Path ([IO.Path]::GetDirectoryName($Dst)) ([IO.Path]::GetRandomFileName())
     try {
         [IO.File]::Copy($Src, $temp)
+        [IO.File]::SetAttributes($temp, 'Normal')
         $f = [IO.File]::Open($temp, 'Open', 'ReadWrite')
         try {
             $f.SetLength($nDst)

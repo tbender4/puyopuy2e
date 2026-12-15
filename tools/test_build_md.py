@@ -16,7 +16,7 @@ class BlockPIL:
 
 
 sys.meta_path.insert(0, BlockPIL())
-import logo, lz, md_build, make_puyopuy2e_md  # noqa: E402
+import logo, lz, md_build, menu_credits, versions, make_puyopuy2e_md  # noqa: E402
 
 ROM = os.path.join(ROOT, make_puyopuy2e_md.ORIG_NAME)
 if not os.path.exists(ROM):
@@ -38,6 +38,10 @@ for mode in logo.MODES:
     hdr_csum = struct.unpack('>H', out[0x18e:0x190])[0]
     calc_csum = sum(struct.unpack('>%dH' % ((len(out) - 0x200) // 2), out[0x200:])) & 0xffff
     assert hdr_csum == calc_csum, '%s: checksum mismatch %04x != %04x' % (mode, hdr_csum, calc_csum)
+    cred_at = struct.unpack_from('>I', out, 0x2882)[0]
+    cred = out[cred_at:out.index(0xff, cred_at)]
+    assert versions.VERSIONS['md'].upper().encode('ascii') in cred
+    assert all(h in cred for h in menu_credits.BASE_HANDLES) and b'DOMINO054' not in cred
     nomi_map, _ = lz.decompress(out, 0xa602d)
     nomi_tiles, _ = lz.decompress(out, 0xa5ce6)
     bg_tile = nomi_map[256 + 33]

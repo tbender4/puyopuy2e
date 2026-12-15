@@ -85,4 +85,4 @@ def small_text(s, colour=1, tall=False, gap=1):
         for c in range(ink[0], ink[-1] + 1):
             cols.append([colour if rows[y] >> (7 - c) & 1 else 0 for y in range(len(rows))])
         cols += [[0] * len(rows)] * gap
-    return cols[:-gap]
+    return cols[:-gap] if gap else cols

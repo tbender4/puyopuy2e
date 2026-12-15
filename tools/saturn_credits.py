@@ -98,6 +98,19 @@ def roll_image():
 
 def apply(puyoshow_ents):
     img = roll_image()
+    unique, idx_of, page_grids = [], {bytes(32): 0}, []
+    for p in range(PAGES):
+        grid = []
+        for ty in range(H):
+            for tx in range(W):
+                data = bytearray(32)
+                gfx.tile_put(data, 0, [row[tx * 8:tx * 8 + 8] for row in img[(p * H + ty) * 8:(p * H + ty) * 8 + 8]])
+                key = bytes(data)
+                if key not in idx_of:
+                    idx_of[key] = len(unique) + 1
+                    unique.append(key)
+                grid.append(idx_of[key])
+        page_grids.append(grid)
     for entry, (block, first) in ENDINGS.items():
         head, blocks, order = ga.container_parse(puyoshow_ents[entry])
         scene = ga.scene_parse(blocks[block])
@@ -108,23 +121,13 @@ def apply(puyoshow_ents):
         others = {c & 0x7fff for j, part in enumerate(scene['parts'][2:], 2)
                   if not first <= j < first + PAGES for c in map_cells(part)}
         free = sorted({c & 0x7fff for m in maps for c in m[2]} - others - {0})
-        made = {bytes(32): 0}
-        for p in range(PAGES):
-            cells = []
-            for ty in range(H):
-                for tx in range(W):
-                    block8 = [row[tx * 8:tx * 8 + 8] for row in img[(p * H + ty) * 8:(p * H + ty) * 8 + 8]]
-                    data = bytearray(32)
-                    gfx.tile_put(data, 0, block8)
-                    key = bytes(data)
-                    if key not in made:
-                        assert free, 'staff roll: not enough free tiles in PUYOSHOW %d' % entry
-                        t = free.pop(0)
-                        tiles[t * 32:t * 32 + 32] = key
-                        made[key] = t
-                    cells.append(cell | made[key])
-            scene['parts'][first + p] = ga.map_encode(W, H, cells)
-        for t in free:                          # leftover Japanese-only tiles
+        assert len(unique) <= len(free), 'staff roll: not enough free tiles in PUYOSHOW %d' % entry
+        slot = [0] + free[:len(unique)]
+        for t, key in zip(slot[1:], unique):
+            tiles[t * 32:t * 32 + 32] = key
+        for p, grid in enumerate(page_grids):
+            scene['parts'][first + p] = ga.map_encode(W, H, [cell | slot[i] for i in grid])
+        for t in free[len(unique):]:            # leftover Japanese-only tiles
             tiles[t * 32:t * 32 + 32] = bytes(32)
         scene['parts'][1] = ga.lzss_compress(bytes(tiles))
         blocks[block] = ga.scene_pack(scene)

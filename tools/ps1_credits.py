@@ -3,7 +3,6 @@
 All five endings share the same five-page PAT/TBL roll (four 320x400 pages + one 320x224 page),
 redrawn with ps1_screens.apply (outline=1, Spleen 8x16 strips). Names matching Saturn keep Saturn's
 spellings (tools/saturn_credits.py); PS1-only names were verified against Compile / Puyo Puyo credits."""
-import struct
 import ps1_lz, ps1_screens
 
 # SHOW/SHOW.FLD container entry -> first PAT entry of the 5-page roll (each page is PAT k, TBL k+1)

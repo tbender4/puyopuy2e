@@ -32,9 +32,12 @@ def drop_link_credit(data):
     """the 4P link ROM with its GAME OPTION credit undone (the list copy erased, both hooks restored)"""
     data = bytearray(data)
     copy = struct.unpack_from('>I', data, OPTION_LIST)[0]
-    if not (copy >= 0x120000 and data[OPTION_DRAW:OPTION_DRAW + 2] == b'\x4e\xb9'):
+    if not (0x120000 <= copy < len(data) and data[OPTION_DRAW:OPTION_DRAW + 2] == b'\x4e\xb9'):
         raise SystemExit('4P link ROM without the expected GAME OPTION credit (already translated?)')
-    end = data.index(0xff, copy) + 1
+    end = data.find(0xff, copy)
+    if end < 0:
+        raise SystemExit('4P link ROM GAME OPTION credit list is not terminated')
+    end += 1
     data[copy:end] = b'\xff' * (end - copy)
     struct.pack_into('>I', data, OPTION_LIST, OPTION_LIST_ORIG)
     data[OPTION_DRAW:OPTION_DRAW + 6] = OPTION_DRAW_ORIG

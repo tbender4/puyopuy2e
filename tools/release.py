@@ -51,6 +51,7 @@ def number_versions(dist, prev=None, vers=versions.VERSIONS):
             raise SystemExit(f'Unexpected release file: {f.name}')
         patches.setdefault(m[1], []).append((f, m[4]))
     versions = {}
+    renames = []
     for plat, items in patches.items():
         ver = vers[plat]
         if plat not in prev_ver:
@@ -60,8 +61,11 @@ def number_versions(dist, prev=None, vers=versions.VERSIONS):
             if changed and ver == prev_ver[plat]:
                 raise SystemExit(f'{plat} patch changed without bumping {ver}')
         for f, rest in items:
-            f.rename(dist / f'puyopuy2e-{plat}-{ver}{rest}')
+            renames.append((f, dist / f'puyopuy2e-{plat}-{ver}{rest}'))
         versions[plat] = (ver, changed)
+    for src_f, dst_f in renames:
+        if src_f != dst_f:
+            src_f.rename(dst_f)
     make_ips.write_checksums(dist, sorted(str(f) for f in dist.iterdir() if f.name != SUMS))
     return versions
 
@@ -201,11 +205,11 @@ def publish_github_release(repo, tag, files, token, title=None, body='', draft=F
     """Create or update a GitHub Release for `tag` and idempotently upload `files`."""
     rel = _find_release(repo, tag, token)
     if rel:
-        # A reused tag must not leave a stale PS1 patch outside SHA256SUMS.
+        # A reused tag must not leave a stale patch asset outside SHA256SUMS.
         names = {Path(f).name for f in files}
         for asset in rel.get('assets', ()):
             name = asset['name']
-            if name.startswith('puyopuy2e-ps1-') and name.endswith('.bps') and name not in names:
+            if PATCH_NAME.fullmatch(name) and name not in names:
                 raise SystemExit(f'{tag} already contains {name}. Use a separate release tag.')
     spec = {'tag_name': tag, 'name': title or tag, 'body': body, 'draft': draft}
     if not draft:

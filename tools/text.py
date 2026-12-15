@@ -26,10 +26,11 @@ TUT_FIRST, TUT_STEP = 0x1a4, 0x180
 
 
 def encode_line(s):
+    s = s.replace('『', '{').replace('』', '}')
     for ch in s:
         if not 0x20 <= ord(ch) < 0x7f:
             raise ValueError('character %r not in the font' % ch)
-    return [ord(ch) for ch in s.replace('『', '{').replace('』', '}')]
+    return [ord(ch) for ch in s]
 
 
 def page_words(kind, lines, address):

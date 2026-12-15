@@ -459,7 +459,7 @@ def _apply_special_rules(hdr_map, hdr_tiles, rule_map, rule_tiles):
     hdr = md_screens.rule_select_header()
     gfx.replace_block(hdr_tiles, hdr_map, 0x8c0, 33, 3, hdr)
     # 0x9c is empty, >= 0x78 (outside header tileset), and unreferenced in rule_map so it never enters the pool
-    blocks = [(off, 18, 2, md_screens.render_rule_line_md(txt, 18), 18) for off, txt in md_screens.SPECIAL_RULES]
+    blocks = [(off, 18, 2, labels.rule_line(txt, 18, 0xb, snap=True), 18) for off, txt in md_screens.SPECIAL_RULES]
     gfx.replace_blocks(rule_tiles, rule_map, blocks, blank=0x9c)
     assert not any(rule_tiles[0x9c * gfx.TILE:0x9d * gfx.TILE])
 

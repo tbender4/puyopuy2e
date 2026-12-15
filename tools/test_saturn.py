@@ -427,6 +427,91 @@ def test_sh2_text_put_sim():
     print(f'PASS SH-2 text_put behavioral simulation ({len(code)} B, miss/space/hit/2nd-glyph verified)')
 
 
+def test_sh2_skit_hook():
+    """Simulate saturn_build.skit_hook across STORY_VALUE 0..3 and an unmarked script."""
+    base = saturn_build.RAM_BASE + saturn_build.STORY_AT
+    code = saturn_build.skit_hook(base)
+    tramp_off = 0x20
+    targets = (0x1111, 0x2222, 0x3333)
+
+    def run(mode, marked=True):
+        mem = {base + i: b for i, b in enumerate(code)}
+        mem[saturn_build.STORY_VALUE] = mode
+        scr = saturn_build.SKIT_SCRIPT
+        if marked:
+            mem[scr + 5] = 0x02
+            mem[scr + 6], mem[scr + 7] = tramp_off & 0xFF, tramp_off >> 8
+            tramp = bytes([0x02, 0x99, 0x99]) + b''.join(struct.pack('<H', t) for t in targets) + saturn_cutscenes.SUBTITLE_MARK
+            for i, b in enumerate(tramp):
+                mem[scr + tramp_off + i] = b
+        r = [0] * 16
+        r[15] = 0x060F0000
+        pr, t, pc = 0xDEAD0000, 0, base
+        r32 = lambda a: struct.unpack('>I', bytes(mem.get(a + i, 0) for i in range(4)))[0]
+        w32 = lambda a, v: [mem.__setitem__(a + i, b) for i, b in enumerate(struct.pack('>I', v & 0xFFFFFFFF))]
+        s8 = lambda v: v - 256 if v >= 128 else v
+        for _ in range(200):
+            op = (mem.get(pc, 0) << 8) | mem.get(pc + 1, 0)
+            nxt = pc + 2
+            hi = op >> 12
+            if op == 0x0009:
+                pass
+            elif op == 0x4F22:
+                r[15] -= 4; w32(r[15], pr)
+            elif op == 0x4F26:
+                pr = r32(r[15]); r[15] += 4
+            elif op == 0x2F06:
+                r[15] -= 4; w32(r[15], r[0])
+            elif op == 0x60F6:
+                r[0] = r32(r[15]); r[15] += 4
+            elif op == 0x410B:  # jsr @r1 (mock loader: sets r0=0x42, returns via delay slot nop)
+                r[0] = 0x42; nxt += 2
+            elif op == 0x000B:  # rts
+                assert pr == 0xDEAD0000 and r[0] == 0x42
+                return (mem.get(scr + tramp_off + 1, 0) | (mem.get(scr + tramp_off + 2, 0) << 8)) if marked else None
+            elif hi == 0xD:
+                r[(op >> 8) & 0xF] = r32(((pc & ~3) + 4) + (op & 0xFF) * 4)
+            elif hi == 0xE:
+                r[(op >> 8) & 0xF] = s8(op & 0xFF) & 0xFFFFFFFF
+            elif hi == 0x7:
+                r[(op >> 8) & 0xF] = (r[(op >> 8) & 0xF] + s8(op & 0xFF)) & 0xFFFFFFFF
+            elif (op >> 8) == 0x84:
+                r[0] = s8(mem.get(r[(op >> 4) & 0xF] + (op & 0xF), 0)) & 0xFFFFFFFF
+            elif (op >> 8) == 0x80:
+                mem[r[(op >> 4) & 0xF] + (op & 0xF)] = r[0] & 0xFF
+            elif (op >> 8) == 0x88:
+                t = int((r[0] & 0xFFFFFFFF) == (s8(op & 0xFF) & 0xFFFFFFFF))
+            elif (op >> 8) in (0x89, 0x8B):
+                if ((op >> 8) == 0x89 and t) or ((op >> 8) == 0x8B and not t):
+                    nxt = pc + 4 + s8(op & 0xFF) * 2
+            elif hi == 0x6 and (op & 0xF) == 0:
+                r[(op >> 8) & 0xF] = s8(mem.get(r[(op >> 4) & 0xF], 0)) & 0xFFFFFFFF
+            elif hi == 0x6 and (op & 0xF) == 3:
+                r[(op >> 8) & 0xF] = r[(op >> 4) & 0xF]
+            elif hi == 0x6 and (op & 0xF) == 0xC:
+                r[(op >> 8) & 0xF] = r[(op >> 4) & 0xF] & 0xFF
+            elif op == 0x4018:
+                r[0] = (r[0] << 8) & 0xFFFFFFFF
+            elif op == 0x4000:
+                r[0] = (r[0] << 1) & 0xFFFFFFFF
+            elif hi == 0x2 and (op & 0xF) == 0xB:
+                r[(op >> 8) & 0xF] |= r[(op >> 4) & 0xF]
+            elif hi == 0x3 and (op & 0xF) == 0xC:
+                r[(op >> 8) & 0xF] = (r[(op >> 8) & 0xF] + r[(op >> 4) & 0xF]) & 0xFFFFFFFF
+            elif hi == 0x3 and (op & 0xF) == 0x6:
+                t = int(r[(op >> 8) & 0xF] > r[(op >> 4) & 0xF])
+            elif hi == 0x0 and (op & 0xF) == 0xC:
+                r[(op >> 8) & 0xF] = s8(mem.get(r[0] + r[(op >> 4) & 0xF], 0)) & 0xFFFFFFFF
+            else:
+                raise AssertionError(f'unhandled SH-2 op {op:04x} at {pc:#x}')
+            pc = nxt
+        raise AssertionError('skit_hook did not return')
+
+    assert run(0) == 0x9999 and run(1) == targets[0] and run(2) == targets[1] and run(3) == targets[2]
+    assert run(1, marked=False) is None
+    print(f'PASS SH-2 skit_hook behavioral simulation ({len(code)} B, STORY_VALUE 0..3 + unmarked verified)')
+
+
 def test_saturn_ui_units():
     # 1. patch_vdp2_screen: keeps untouched tiles/art intact, deduplicates glyphs, enforces VRAM cap
     tiles = bytearray(20 * 32)
@@ -791,6 +876,33 @@ def test_real_disc():
                 elif op == 0x0A: break
                 else: p += 2
         assert total_pages == 12
+        # Verify STORY DEMO values, SKIT_LOAD_LITS, and OPTION 1/2 credits + Sound Test tile relocation
+        prog0 = repl['0']
+        assert prog0[saturn_build.STORY_MAX - saturn_build.RAM_BASE] == len(saturn_build.STORY_VALUES) - 1
+        hook_ram = saturn_build.RAM_BASE + saturn_build.STORY_AT
+        for lit in saturn_build.SKIT_LOAD_LITS:
+            assert struct.unpack_from('>I', prog0, lit - saturn_build.RAM_BASE)[0] == hook_ram
+        recs_ram = struct.unpack_from('>I', prog0, saturn_build.STORY_SHOW + 0x60 - saturn_build.RAM_BASE)[0]
+        for k, v in enumerate(saturn_build.STORY_VALUES):
+            s_ram = struct.unpack_from('>I', prog0, recs_ram + 16 * k + 4 - saturn_build.RAM_BASE)[0]
+            assert prog0[s_ram - saturn_build.RAM_BASE:s_ram - saturn_build.RAM_BASE + 12] == v.ljust(10) + bytes(2)
+        import menu_credits, versions
+        want_cred = [versions.VERSIONS['saturn'].upper().replace('.', '{').encode('ascii') + b'\0']
+        want_cred += [bytes([0x78 + k]) + h + b'\0' for k, h in enumerate(menu_credits.HANDLES)]
+        for tail in saturn_build.CREDIT_TAILS:
+            t = tail - saturn_build.RAM_BASE
+            assert prog0[t + 64] == 0xff
+            for k, want_s in enumerate(want_cred):
+                s_off = struct.unpack_from('>I', prog0, t + 8 * (4 + k) + 4)[0] - saturn_build.RAM_BASE
+                assert prog0[s_off:s_off + len(want_s)] == want_s
+        hp_new = saturn_arch.unpack_hpuyodt(repl['H_PUYODT.BIN'])
+        hp_t51, hp_m52 = hp_new['chunks'][51], hp_new['chunks'][52]
+        for k, icon in enumerate((*menu_credits.ICONS, menu_credits.DOT)):
+            want_t = bytearray(32)
+            gfx.tile_put(want_t, 0, menu_credits.pixels(icon, saturn_build.CREDIT_RED if k == 2 else menu_credits.FILL))
+            assert hp_t51[(1 + k) * 32:(2 + k) * 32] == want_t
+        assert any(hp_t51[75 * 32:79 * 32])
+        assert not any(1 <= struct.unpack_from('>H', hp_m52, i)[0] <= 4 for i in range(0, len(hp_m52), 2))
     print('PASS Milestone A+B+C Saturn build (3/3 logo modes, SH-2 text/12 tuts, 23 H_PUYODT UIs, START!, caps)')
 
 
@@ -876,6 +988,7 @@ if __name__ == '__main__':
     test_ip_region()
     test_lzss_arch_and_vdp1_units()
     test_sh2_text_put_sim()
+    test_sh2_skit_hook()
     test_saturn_ui_units()
     test_game_arts()
     test_real_disc()

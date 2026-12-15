@@ -87,17 +87,17 @@ def map_words(mapdata, off, count):
     return [mapdata[off + 2 * i] << 8 | mapdata[off + 2 * i + 1] for i in range(count)]
 
 
-def replace_block(tiles, mapdata, off, width, height, img, row_stride=None, tile_bias=0,
+def replace_block(tiles, mapdata, off, width, height, img, row_stride=None,
                   background=0, blank=None):
     """draws img (width*8 x height*8 pixel values) over the map block at off (rows of
     width words, row_stride words apart): the block's own tiles (those no other word of
     the map uses) are redrawn, identical 8x8 cells share a tile, empty cells use an empty
     tile of the stream; the words keep their palette/priority bits"""
-    replace_blocks(tiles, mapdata, [(off, width, height, img, row_stride)], tile_bias,
+    replace_blocks(tiles, mapdata, [(off, width, height, img, row_stride)],
                    background, blank)
 
 
-def replace_blocks(tiles, mapdata, blocks, tile_bias=0, background=0, blank=None):
+def replace_blocks(tiles, mapdata, blocks, background=0, blank=None):
     """replace_block for several blocks (off, width, height, img, row_stride) at once,
     sharing the tiles that only these blocks use"""
     cells = []
@@ -108,10 +108,10 @@ def replace_blocks(tiles, mapdata, blocks, tile_bias=0, background=0, blank=None
     words = map_words(mapdata, 0, len(mapdata) // 2)
     used_elsewhere = {w & 0x7ff for k, w in enumerate(words) if 2 * k not in inside}
     pool = sorted({(mapdata[i] << 8 | mapdata[i + 1]) & 0x7ff for _, _, _, i in cells} - used_elsewhere)
-    pool = [t - tile_bias for t in pool]
     n = len(tiles) // TILE
     if blank is None:
         blank = next(t for t in range(n) if not any(tiles[t * TILE:(t + 1) * TILE]))
+    pool = [t for t in pool if t != blank]
     empty = blank
     made = {}
     for img, r, c, i in cells:
@@ -128,7 +128,7 @@ def replace_blocks(tiles, mapdata, blocks, tile_bias=0, background=0, blank=None
             tile_put(tiles, t, block)
             made[key] = t
         word = (mapdata[i] << 8 | mapdata[i + 1]) & 0xe000
-        mapdata[i:i + 2] = (word | (t + tile_bias)).to_bytes(2, 'big')
+        mapdata[i:i + 2] = (word | t).to_bytes(2, 'big')
     for t in pool:
         tile_put(tiles, t, [[background] * 8 for _ in range(8)])
 

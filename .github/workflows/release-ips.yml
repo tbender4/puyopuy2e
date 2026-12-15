@@ -49,8 +49,10 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python3 tools/discord_notify.py start "build started"
 
-      - name: Run IPS and BPS unit tests
-        run: python3 tools/test_ips.py
+      - name: Run IPS, BPS and Discord unit tests
+        run: |
+          python3 tools/test_ips.py
+          python3 tools/test_discord_notify.py
 
       - name: Build and verify IPS and BPS patches
         env:

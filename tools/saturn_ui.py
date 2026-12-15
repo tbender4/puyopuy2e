@@ -3,15 +3,13 @@
 Milestone C: translates all 23 H_PUYODT.BIN VDP2 menus/dialogs, dynamic Rule Editor hardness
 labels (H_PUYODT[0]), save-slot labels (H_PUYODT[77]/[79]), and Character Select START! banner
 (DEMO_G02[12..13]) with zero /0;1 edits and strict VDP2 VRAM tile-count preservation."""
-import functools, math, struct
+import math, struct
 import font, gfx, labels
-
-_glyphs = functools.lru_cache(maxsize=None)(font.font)
 
 
 def _render_line_img(text, width_cells, outline=None):
     """Render ASCII text in Spleen 8x16 onto a (width_cells*8) x 16 4bpp canvas."""
-    glyphs = _glyphs()
+    glyphs = font.font()
     px_w = width_cells * 8
     # shortcut: tight N-cell runs where 8px monospace reaches px_w-2 keep x_shift=0; add 1px shift only when right margin fits
     max_x = -1

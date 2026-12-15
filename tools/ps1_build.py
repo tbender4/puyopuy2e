@@ -1,8 +1,9 @@
 """tools/ps1_build.py - Builds the English files for PlayStation Puyo Puyo Tsuu Ketteiban (SLPS-00530).
 
-So far: the romaji of the ASCII menus (OPTION, sound test, ending record) and the COCKATRICE
-spelling, as on Saturn, the memory card title, the 12 tutorial pages in the Spleen 8x16 font,
-the menu credits on the OPTION pages, the memory card messages, the rule editor, the AIDS message page (OPT/ERR, EDIT, AAA), the OPTION and rule editor sprites, the level select and save data screens, the tower wallpaper (GM/MENU.DAT), the THIRTY MINUTES LATER banner (EF/EFFECT01.SPR) and the cutscene subtitles (tools/ps1_subs.py)."""
+Translates the ASCII menus, COCKATRICE spelling, memory card title, 12 Spleen 8x16 tutorial pages,
+OPTION credits, OPT/ERR, OPT/EDIT, OPT/AAA, OP/LOGO1, title logo/stamp, level/save/mode/rule/match
+screens, MJB.DAT CHAIN, tower wallpaper, OP/END.DAT bad ending, EF/EFFECT01.SPR banner, and
+SHOW/SHOW.FLD staff rolls, skit art, and cutscene subtitles (tools/ps1_subs.py)."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
 import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs, script_en, text, versions
@@ -16,8 +17,7 @@ RAM = 0x80020000 - 0x800        # EXE file offset -> RAM
 
 def lui_addiu_v0(addr):
     """lui v0, hi; addiu v0, v0, lo (addiu adds a signed 16-bit value)"""
-    hi = (addr + 0x8000) >> 16
-    return 0x3c020000 | hi, 0x24420000 | (addr - (hi << 16)) & 0xffff
+    return 0x3c020000 | ps1_mips.hi(addr), 0x24420000 | ps1_mips.lo(addr)
 
 # The glyph routine 0x8005f19c draws 16x16 1bpp glyphs: 8x16 instead (16 bytes, 8 px wide, 8 px advance)
 ENGINE = (
@@ -128,6 +128,7 @@ def apply_credits(exe, sfont, at):
             assert not any(img[o:o + 4]), 'SFONT.DAT glyph 0x%x is in use' % (0x94 + k)
             img[o:o + 4] = bytes(row[x] | row[x + 1] << 4 for x in range(0, 8, 2))
     ver = versions.VERSIONS['ps1'].upper().replace('.', 'h').encode('ascii').ljust(10)
+    assert len(ver) == 10, 'PS1 version string too long'
     tags = (ver, *(b'efg'[k:k + 1] + h.ljust(9) for k, h in enumerate(menu_credits.HANDLES)))
     seen, n = {}, 0
     for lst in OPTION_LISTS:

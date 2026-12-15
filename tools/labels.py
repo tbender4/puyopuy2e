@@ -29,15 +29,7 @@ def render(text, width, height, fill, outline, gap=1, shine=None):
                 if v:
                     img[y0 + y][x + dx] = fill
         x += len(m[0]) + gap
-    out = [row[:] for row in img]
-    for y in range(height):
-        for x in range(width):
-            if img[y][x] == fill:
-                for dy in (-1, 0, 1):
-                    for dx in (-1, 0, 1):
-                        yy, xx = y + dy, x + dx
-                        if 0 <= yy < height and 0 <= xx < width and img[yy][xx] != fill:
-                            out[yy][xx] = outline
+    out = ring(img, outline, {fill})
     if shine is not None:                    # the top of each letter a lighter colour
         for x in range(width):
             for y in range(height):
@@ -443,12 +435,13 @@ def apply_crossed(streams, plain):
     # the X (the pixels where they differ from the plain sign's tiles 0x14e-0x153,
     # 0x156-0x15b) goes over the English sign
     tiles = streams.get(0x91545)
+    orig = streams.original(0x91545)
     crossed = [list(range(0x19a, 0x1a0)), list(range(0x1a0, 0x1a6))]
     orig_plain = [list(range(0x14e, 0x154)), list(range(0x156, 0x15c))]
     for r in range(2):
         for c in range(6):
-            xp = gfx.tile_get(streams.original(0x91545), crossed[r][c])
-            pp = gfx.tile_get(streams.original(0x91545), orig_plain[r][c])
+            xp = gfx.tile_get(orig, crossed[r][c])
+            pp = gfx.tile_get(orig, orig_plain[r][c])
             new = [row[8 + 8 * c:16 + 8 * c] for row in plain[8 * r:8 * r + 8]]
             out = [[xp[y][x] if xp[y][x] != pp[y][x] else new[y][x] for x in range(8)] for y in range(8)]
             gfx.tile_put(tiles, crossed[r][c], out)
@@ -463,8 +456,8 @@ SERVICE = (   # the service menu's (and the ending record's) Japanese words in r
 )
 
 
-def apply_service(prog):
-    for old, new in SERVICE:
+def apply_service(prog, strings=SERVICE):
+    for old, new in strings:
         assert len(old) == len(new)
         i = prog.find(old)
         if i < 0 or prog.find(old, i + 1) >= 0:
@@ -616,11 +609,7 @@ def apply_ask(streams):
         for x, ch in enumerate(line):
             if ch == '#':
                 arrow[3 + y][1 + x] = 0xf
-    for y in range(16):
-        for x in range(24):
-            if arrow[y][x] == 0 and any(0 <= y + dy < 16 and 0 <= x + dx < 24 and arrow[y + dy][x + dx] == 0xf
-                                        for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
-                arrow[y][x] = 0x1
+    arrow = ring(arrow, 0x1, {0xf})
     blocks = [(0x1a4, 12, left(render(ASK[0], 96, 16, 0xf, 0x1))),
               (0x1d4, 4, left(render(ASK[1], 32, 16, 0xf, 0x1))),
               (0x1e4, 6, left(render(ASK[2], 48, 16, 0xf, 0x1))),
@@ -669,9 +658,8 @@ def apply_sign(prog, streams):
             for y in range(16):
                 for x in range(d_x, d_x + 24):
                     shared[y][x] = 0
-            pad = lambda rows, w: [r + [0] * (w - len(r)) for r in rows]
             put_tiles(tiles, shared, sprite_order(0x1a, 4, 4, 2))
-            put_tiles(tiles, pad([r[64:72] for r in shared], 8), sprite_order(0x3a, 1, 4, 1))
+            put_tiles(tiles, [r[64:72] for r in shared], sprite_order(0x3a, 1, 4, 1))
         num = [row[d_x:d_x + 24] for row in img[:16]]
         if any(img[y][x] != shared[y][x] for y in range(32) for x in range(72)
                if not (y < 16 and d_x <= x < d_x + 24)):
@@ -719,16 +707,16 @@ def apply_badge(streams):
 RULE_LINES = ((0x986, 28, "Nuisance Puyo [score points]!"), (0xa0e, 24, "Plain [Puyo Puyo] battle!"))
 
 
-def rule_line(text, cells):
+def rule_line(text, cells, highlight=0xc, snap=False):
     import font
     glyphs = font.font()
     plain = text.replace('[', '').replace(']', '')
     img = [[0] * (8 * cells) for _ in range(16)]
-    x = (8 * cells - 8 * len(plain)) // 2
+    x = ((cells - len(plain)) // 2) * 8 if snap else (8 * cells - 8 * len(plain)) // 2
     colour = 0xf
     for ch in text:
         if ch in '[]':
-            colour = 0xc if ch == '[' else 0xf
+            colour = highlight if ch == '[' else 0xf
             continue
         for y, row in enumerate(glyphs[ord(ch)]):
             for i in range(8):

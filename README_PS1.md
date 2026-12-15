@@ -41,7 +41,7 @@ staff roll is redrawn in English.
 - Title logo (`Puyo Puyo 通`)
 - The 12 attract tutorial pages (Spleen 8x16 text engine), tutorial titles, `ALL CLEAR` box, and
   `HERE` diagram labels
-- Gameplay HUD (`PAUSE`, `ALL CLEAR!`, `OFFSET`, `YAY!`, `OH NO!`, curry heat labels `EXTRA MILD`
+- Gameplay HUD (`PAUSE`, `ALL CLEAR!`, `CHAIN`, `OFFSET`, `YAY!`, `OH NO!`, curry heat labels `EXTRA MILD`
   to `EXTRA HOT`)
 - Tower (`PICK YOUR RIVAL`), Nomi's `I'M HERE` portraits, center strips (`HOORAY!`, `OUCH!`), and
   blown-up battle sprites (`YAY!`, `OH NO!`)

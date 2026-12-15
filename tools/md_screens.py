@@ -87,35 +87,6 @@ def remap(img, table):
     return [[table[v] for v in row] for row in img]
 
 
-def render_rule_line_md(text, cells):
-    """18x2 rule line in Spleen 8x16, white (15) with [bracketed] words in yellow (11)."""
-    glyphs = font.font()
-    plain = text.replace('[', '').replace(']', '')
-    img = [[0] * (8 * cells) for _ in range(16)]
-    # Snap to 8px tile boundary so identical characters share tiles across all 6 rule lines
-    x = ((cells - len(plain)) // 2) * 8
-    colour = 0xf
-    for ch in text:
-        if ch in '[]':
-            colour = 0xb if ch == '[' else 0xf
-            continue
-        for y, row in enumerate(glyphs[ord(ch)]):
-            for i in range(8):
-                if row >> (7 - i) & 1:
-                    img[y][x + i] = colour
-        x += 8
-    return img
-
-
-def apply_options(prog):
-    for old, new in MD_STRINGS:
-        assert len(old) == len(new)
-        i = prog.find(old)
-        if i < 0 or prog.find(old, i + 1) >= 0:
-            raise SystemExit('MD option text %r: not found once' % old)
-        prog[i:i + len(new)] = new
-
-
 def _mouth_cavity_and_erase(blk, frame_idx):
     """Build a smooth, blotch-free Carbuncle mouth interior while preserving fangs, black lip
     outline, and original inner-rim shadow (2). Flood-fills strictly inside the mouth wall so
@@ -300,7 +271,7 @@ def apply_special_rules(streams):
     # Use blank=0x80 (empty in 0x103de2 and >= 0x78, outside 0x1031bf's 120-tile VRAM range).
     rtiles = streams.get(0x103de2)
     assert not any(rtiles[0x80 * gfx.TILE:0x81 * gfx.TILE])
-    blocks = [(off, 18, 2, render_rule_line_md(txt, 18), 18) for off, txt in SPECIAL_RULES]
+    blocks = [(off, 18, 2, labels.rule_line(txt, 18, 0xb, snap=True), 18) for off, txt in SPECIAL_RULES]
     gfx.replace_blocks(rtiles, streams.get(0x103a20), blocks, blank=0x80)
 
 
@@ -377,7 +348,7 @@ def apply_rule_edit(prog, streams, at, end):
 
 
 def apply(prog, streams, at, end):
-    apply_options(prog)
+    labels.apply_service(prog, MD_STRINGS)
     apply_mode_select(streams)
     apply_pause(streams)
     apply_p2_join(streams)

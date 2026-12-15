@@ -186,12 +186,12 @@ Output, the files of `puyopuy2e.zip` (by `--logo` mode):
 
 | `--logo` | File | Size | CRC32 | SHA1 | From |
 |---|---|---|---|---|---|
-| `no-red-puyos` (default) | pp2e-17241.ic32 | 524288 | 85f5c6ec | 47053976c95b8bc7557325fff56ba607633b627d | epr-17241.ic32, changed |
-| `no-red-puyos` (default) | pp2e-17240.ic31 | 524288 | 3576028a | 12b9950f9a1b46ced5f2e9f492e8de9b1b5e929b | epr-17240.ic31, changed |
-| `with-red-puyos` | pp2e-17241.ic32 | 524288 | 5e88b17c | a21cc6a2a281aed8fd154ab6faf471e87d474a44 | epr-17241.ic32, changed |
-| `with-red-puyos` | pp2e-17240.ic31 | 524288 | c368e6b9 | 9c37baf8312a7fe79cecbb5ce5eb0ceaf6c8a6d2 | epr-17240.ic31, changed |
-| `original` | pp2e-17241.ic32 | 524288 | 95eda742 | 82f3416ea1c00a685439718171de6923b9c026dd | epr-17241.ic32, changed |
-| `original` | pp2e-17240.ic31 | 524288 | 665de7ab | 44a97b8dbdc2c42c562e41142bd7ebdc236dd42f | epr-17240.ic31, changed |
+| `no-red-puyos` (default) | pp2e-17241.ic32 | 524288 | b3bc5ca5 | c8a33cdea5839f6762d822cf264e9a28dba9bf6c | epr-17241.ic32, changed |
+| `no-red-puyos` (default) | pp2e-17240.ic31 | 524288 | 8b5b5182 | e7b5aea0e0d3640fd16a9d95c3d411413cbda7c6 | epr-17240.ic31, changed |
+| `with-red-puyos` | pp2e-17241.ic32 | 524288 | 26872d35 | 9c5ae2ff1f7f5ebee91307753340d6be418944d4 | epr-17241.ic32, changed |
+| `with-red-puyos` | pp2e-17240.ic31 | 524288 | 8e814976 | 4062697823d320ab57872ebe98efa8eb50166b7d | epr-17240.ic31, changed |
+| `original` | pp2e-17241.ic32 | 524288 | 0bbde4b0 | e1c897555bdfccd050145444778c9b2bb3fcf403 | epr-17241.ic32, changed |
+| `original` | pp2e-17240.ic31 | 524288 | a30670ec | 25e85c664dd6a8e0b845d821670c66675c7374e8 | epr-17240.ic31, changed |
 | all | epr-17239.ic4 | 524288 | 020ff6ef | 6095b8277b47a6fd7a9721f15a70ae5bf6be9b1a | copied |
 
 The two 16-bit EPROM checksums at `0x1f8`/`0x1fa` are recalculated for each build so the

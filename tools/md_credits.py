@@ -59,7 +59,7 @@ def apply(prog, streams, at, end):
     orig = [bytes(streams.original(a)) for a, _, _ in STREAMS]
 
     # new columns per line: (own tile columns, shared columns as (group, from column, count))
-    new_cols, widths = [], []
+    new_cols = []
     for k, (first, ncols, _, _, _) in enumerate(lines):
         cols = _columns(orig[stream_of[k]], first, ncols)
         if k in NAMES:

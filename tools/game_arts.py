@@ -222,7 +222,7 @@ def sprites_parse(b):
 def sprites_pack(b, pixels, small=False):
     """b with its LZSS sprite pixels replaced (small: lzss_compress_small)"""
     data = struct.unpack_from('>I', b, 12)[0]
-    end = lzss_decompress(b, data)[1]
+    end = data + 4 + struct.unpack_from('>I', b, data)[0]
     return bytes(b[:data]) + (lzss_compress_small if small else lzss_compress)(bytes(pixels)) + bytes(b[end:])
 
 

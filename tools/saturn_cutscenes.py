@@ -2,7 +2,7 @@
 import os, struct, sys
 import game_arts as ga
 import gfx, labels, saturn_credits, skit_art
-from skit_art import SCHEZO_STYLE, SIGN_WORDS, caption as _caption
+from skit_art import SIGN_WORDS, caption as _caption
 from font import small_text as _small_text
 from subtitles import SUBTITLE_BOTTOM, SUBTITLE_GAP, SUBTITLE_STACK, lanes
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
@@ -93,7 +93,6 @@ def apply_signs(ents):
         assert len(ents[entry]) <= SLOT, 'PUYOSHOW %d: %d bytes' % (entry, len(ents[entry]))
 
 
-CAPTION_WIDTH = {}
 # the script spawns caption 31 at x 0x100 (op 03: actor, frame, x, y, LE words), caption 30 at
 # x 0xF0; captions are anchored top-left (no op 16), so give 31 the same x
 CAPTION_X = (8, bytes.fromhex('03a0cc0100010000'), bytes.fromhex('03a0cc01f0000000'))
@@ -102,16 +101,10 @@ CAPTION_X = (8, bytes.fromhex('03a0cc0100010000'), bytes.fromhex('03a0cc01f00000
 def apply_captions(ents):
     for entry, caps in skit_art.CAPTIONS.items():
         table, pixels = ga.sprites_parse(ents[entry])
-        b = ents[entry]
         for k, text in caps.items():
             _, w, h, addr = table[k]
-            W = CAPTION_WIDTH.get(k, w)
-            img = _caption(W, h, text, 7, 8, skit_art.CAPTION_CENTRE[k])     # white, black edge
-            if W == w:
-                _sprite_put(pixels, addr, img)
-            else:
-                b = ga.sprites_resize(b, pixels, k, W, h, _sprite_bytes(img))
-        ents[entry] = ga.sprites_pack(b, pixels)
+            _sprite_put(pixels, addr, _caption(w, h, text, 7, 8, skit_art.CAPTION_CENTRE[k]))     # white, black edge
+        ents[entry] = ga.sprites_pack(ents[entry], pixels)
         assert len(ents[entry]) <= SLOT, 'PUYOSHOW %d: %d bytes' % (entry, len(ents[entry]))
     for entry, old, new in (skit_art.CAPTION_HOLD, CAPTION_X):
         assert ents[entry].count(old) == 1
@@ -144,13 +137,12 @@ def apply_aids(ents):
     ents[AIDS] = ga.container_pack(head, blocks, order)
 
 
-def apply_schezo(ents, style=None):
-    style = style or SCHEZO_STYLE
+def apply_schezo(ents):
     b = ents[skit_art.SCHEZO]
     table, pixels = ga.sprites_parse(b)
     for k, word in skit_art.SCHEZO_SIGNS.items():
         _, w, h, addr = table[k]
-        img = skit_art.schezo_img(_sprite_get(pixels, addr, w, h), word, style, with_note=style in 'ac' and k == 52)
+        img = skit_art.schezo_img(_sprite_get(pixels, addr, w, h), word)
         b = ga.sprites_resize(b, pixels, k, len(img[0]), len(img), _sprite_bytes(img))
     ents[skit_art.SCHEZO] = ga.sprites_pack(b, pixels)
     assert len(ents[skit_art.SCHEZO]) <= SLOT

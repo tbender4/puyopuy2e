@@ -391,6 +391,27 @@ for k, v in enumerate(STORY_VALUES):
     assert new[s:s + 11] == v.ljust(10) + b'\0', (k, new[s:s + 11])
 print('PASS STORY DEMO: %s' % ' / '.join(v.decode() for v in STORY_VALUES))
 
+# 9b. Credits: version line + 3 handles in both OPTION lists and 4 custom glyphs in SFONT.DAT
+import menu_credits, versions
+ver_tag = versions.VERSIONS['ps1'].upper().replace('.', 'h').encode('ascii').ljust(10)
+want_tags = (ver_tag, *(b'efg'[k:k + 1] + h.ljust(9) for k, h in enumerate(menu_credits.HANDLES)))
+for lst in ps1_build.OPTION_LISTS:
+    got = {}
+    for e in range(lst, new.index(b'\xff\xff\xff\xff', lst), 8):
+        k = new[e + 3] - (ps1_build.CREDIT_ROW - 1)
+        if 0 <= k < 4:
+            src_s = struct.unpack_from('<I', new, e + 4)[0] - R
+            got[k] = new[src_s:new.index(0, src_s)]
+    assert len(got) == 4 and all(got[k].endswith(b'%0' + want_tags[k]) for k in range(4)), got
+sf = repl[ps1_build.SFONT]
+for k, icon in enumerate((*menu_credits.ICONS, menu_credits.DOT)):
+    x0 = (0x94 + k & 0x1f) * 8
+    rows = menu_credits.pixels(icon, ps1_build.CREDIT_RED if k == 2 else menu_credits.FILL)
+    for y, row in enumerate(rows):
+        o = 4 + (8 + y) * 120 + x0 // 2
+        assert sf[o:o + 4] == bytes(row[x] | row[x + 1] << 4 for x in range(0, 8, 2)), (k, y)
+print('PASS credits: version %s + 3 handles and SFONT.DAT glyphs' % versions.VERSIONS['ps1'])
+
 # 10. Reassemble the movie payload exactly as the STR ring delivers it.
 assert len(sectors) == 8 * SECTOR_RAW
 assert movie_files['KANJI.DAT'][:0x1c3c] == kanji[:0x1c3c]

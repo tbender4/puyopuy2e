@@ -212,12 +212,16 @@ def test_number_versions():
     assert vers == {'arcade': ('v1.0', True), 'md': ('v1.0', True), 'saturn': ('v1.0', True)}, vers
     assert names == [release.SUMS, 'patch.sh', 'puyopuy2e-arcade-v1.0-ips.zip',
                      'puyopuy2e-md-v1.0.ips', 'puyopuy2e-saturn-v1.0.bps'], names
-    # changing a platform's patch without bumping its version is rejected
-    try:
-        release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2'}))
-        raise AssertionError('accepted unbumped patch change')
-    except SystemExit as e:
-        assert 'saturn' in str(e) and 'v1.0' in str(e)
+    # changing a platform's patch without bumping its version is rejected without renaming earlier platforms
+    with tempfile.TemporaryDirectory() as td:
+        for name, data in dict(build, **{'puyopuy2e-saturn.bps': b'S2'}).items():
+            (Path(td) / name).write_bytes(data)
+        try:
+            release.number_versions(td, prev[0], v_map)
+            raise AssertionError('accepted unbumped patch change')
+        except SystemExit as e:
+            assert 'saturn' in str(e) and 'v1.0' in str(e)
+        assert sorted(f.name for f in Path(td).iterdir()) == sorted(build), 'half-renamed dist on error'
     v_map['saturn'] = 'v1.1'
     vers, _, new = release_of(dict(build, **{'puyopuy2e-saturn.bps': b'S2'}))
     assert vers == {'arcade': ('v1.0', False), 'md': ('v1.0', False), 'saturn': ('v1.1', True)}, vers
@@ -373,17 +377,35 @@ def test_publish_mock():
         ('PATCH', 'https://api.github.com/repos/me/repo/releases/42', 'application/json'),
     ], c_draft
     assert len(p_draft) == 1 and 'make_latest' not in p_draft[0], p_draft
-    print('PASS GitHub release publisher mock (new + published re-run + draft)')
+    # 4. Reusing a tag with a stale non-PS1 patch asset is rejected
+    stale_rel = [{'id': 9, 'tag_name': 'r-stale', 'draft': False, 'html_url': 'https://example/rel',
+                  'assets': [{'id': 99, 'name': 'puyopuy2e-md-v1.0.ips'}]}]
+    try:
+        run_case(stale_rel, tag='r-stale')
+        raise AssertionError('accepted reused tag with stale patch asset')
+    except SystemExit as e:
+        assert 'puyopuy2e-md-v1.0.ips' in str(e)
+    print('PASS GitHub release publisher mock (new + published re-run + draft + stale-asset reject)')
 
 
 def test_rom_ips():
     md_rom = os.path.join(ROOT, make_puyopuy2e_md.ORIG_NAME)
     arc_rom = os.path.join(ROOT, 'puyopuy2.zip')
     with tempfile.TemporaryDirectory(prefix='pp2e_ips_') as td:
+        helpers = [PS_PATCH] if POWERSHELL else []
+        if shutil.which('sh'):
+            sh_helper = Path(td, 'patch.sh')
+            sh_helper.write_bytes(make_ips._script('patch.sh'))
+            helpers.append(['sh', sh_helper])
         if os.path.exists(md_rom):
             arts = make_ips.build_md_ips(md_rom, td, list(logo.MODES))
             assert len(arts) == 3
-            print('PASS Mega Drive IPS round-trip (3/3 logo modes)')
+            want_md = zlib.crc32(ips.apply(Path(md_rom).read_bytes(), Path(arts[1]).read_bytes()))
+            for i, helper in enumerate(helpers):
+                out_md = Path(td, f'patched_{i}.md')
+                subprocess.run([*helper, Path(md_rom).resolve(), arts[1], out_md], check=True)
+                assert zlib.crc32(out_md.read_bytes()) == want_md
+            print('PASS Mega Drive IPS round-trip (3/3 logo modes + patch helpers)')
         if os.path.exists(arc_rom):
             arts = make_ips.build_arcade_ips(arc_rom, td, list(logo.MODES))
             assert len(arts) == 3
@@ -394,18 +416,34 @@ def test_rom_ips():
                     ]
                     assert b'\r\n' not in z.read('patch.sh'), 'patch.sh must use LF line endings'
                     assert b'Frederic Cambus' in z.read('README.txt')
-            print('PASS Arcade per-chip IPS bundles (3/3 logo modes)')
+            import make_puyopuy2e
+            want_ev, want_od = make_puyopuy2e.EXPECTED[logo.DEFAULT_MODE]
+            for i, helper in enumerate(helpers):
+                is_ps = helper is PS_PATCH
+                for mame, flag, names in ((False, [], ('pp2e-17241.ic32', 'pp2e-17240.ic31')),
+                                          (True, ['-Mame' if is_ps else '--mame'], ('epr-17241.ic32', 'epr-17240.ic31'))):
+                    out_zip = Path(td, f'arc_{i}_{int(mame)}.zip')
+                    subprocess.run([*helper, Path(arc_rom).resolve(), arts[1], out_zip, *flag], check=True)
+                    with zipfile.ZipFile(out_zip) as z:
+                        assert (zlib.crc32(z.read(names[0])), zlib.crc32(z.read(names[1]))) == (want_ev, want_od)
+            if shutil.which('sh'):
+                missing = 'zip() { return 1; }; python3() { return 1; }; . "$0"'
+                res = subprocess.run(['sh', '-c', missing, sh_helper, Path(arc_rom).resolve(), arts[1],
+                                      Path(td, 'arc_none.zip')], capture_output=True)
+                assert res.returncode and b'unzip/zip or python3' in res.stderr, res.stderr
+                fallback = 'zip() { return 1; }; python3() { "$PY" "$@"; }; . "$0"'
+                out_py = Path(td, 'arc_py.zip')
+                subprocess.run(['sh', '-c', fallback, sh_helper, Path(arc_rom).resolve(), arts[1], out_py],
+                               check=True, env=dict(os.environ, PY=Path(sys.executable).as_posix()), capture_output=True)
+                with zipfile.ZipFile(out_py) as z:
+                    assert (zlib.crc32(z.read('pp2e-17241.ic32')), zlib.crc32(z.read('pp2e-17240.ic31'))) == (want_ev, want_od)
+            print('PASS Arcade per-chip IPS bundles (3/3 logo modes + patch helpers)')
         ps_bin = Path(ROOT, 'ps1', make_puyopuy2e_ps1.ORIG_NAME)
         if ps_bin.exists() and '--no-ps1' not in sys.argv:
             import movie_subs
             patch, = make_ips.build_ps1_bps(ps_bin, td)
             assert Path(patch).name == 'puyopuy2e-ps1.bps'
             assert bps.header(Path(patch).read_bytes())[:3] == (502810560, 502810560, 0x45cdf1fa)
-            helpers = [PS_PATCH] if POWERSHELL else []
-            if shutil.which('sh'):
-                helper = Path(td, 'patch.sh')
-                helper.write_bytes(make_ips._script('patch.sh'))
-                helpers.append(['sh', helper])
             for i, helper in enumerate(helpers):
                 out = Path(td, f'custom name {i}.bin')
                 subprocess.run([*helper, ps_bin.resolve(), patch, out], check=True)

@@ -6,7 +6,7 @@ TBL: u16 map count, u16 size, u16 word offsets (from the offset list); a map is 
 A cell may start at any even u, so text is drawn as strips of 8-px characters: a cell at u = 8k shows
 characters k and k+1 of a strip. The strips cover every character pair the English lines need, which fits
 far more text into the sheet than whole tiles would (same file sizes)."""
-import os, struct
+import functools, os, struct
 from collections import Counter, defaultdict
 import font, gfx, labels, levels, logo, md_screens, png, skit_art, saturn_ui, strokes, titles
 
@@ -64,6 +64,7 @@ EDIT = [[], [], [], [], [],                                                     
         [(112, 16, 'RULE EDITOR', 96), (32, 40, 'BACK', 48)] + _editor(64)]
 
 
+@functools.lru_cache(maxsize=1)
 def aaa_title():
     """288x48 rounded anti-aliased header for OPT/AAA (CLUT ramp 6/7/8/10 matching AAAからのメッセージ)."""
     cov = strokes.render_text_aa('A MESSAGE FROM AAA', 288, 48, 14.7, 26.5, 1.95, 2.2, 8.5, 12.5)
@@ -451,7 +452,7 @@ RECORD_MODES = ('1 PLAYER PUYO', 'ENDLESS PUYO')      # BEST RECORDS: ひとり�
 def record_modes(pat, tbl):
     """GM/OVER.DAT entries 5 (PAT) and 6 (TBL): maps 1 and 2 are the BEST RECORDS mode labels, carved in a 32-px
     stone texture (128x32, the text on rows 8-23): those rows get the screen's stone (map 0, a clean 32x32 block
-    at 96, 32), the English is carved in the Japanese colours. Both end at x 124, so their PUYO tiles are
+    at 96, 32), the English is carved in the Japanese colours. Both end at x 111, so their PUYO tiles are
     the same ones, like the Japanese ぷよぷよ (the sheet has no tile to spare)"""
     screen = map_img(pat, tbl, 0)
     stone = [row[96:128] * 4 for row in screen[32:64]]
@@ -461,8 +462,9 @@ def record_modes(pat, tbl):
         new = old[:8] + stone[8:24] + old[24:]          # rows 24-31 keep the frame's cracks
         img = labels.render(word, 128, 16, 0xc, 8, shine=0xf)
         shift = 111 - max(x for row in img for x, v in enumerate(row) if v)     # centre both while sharing PUYO tiles
+        assert shift >= 0, word
         for y, row in enumerate(img):
-            row = ([0] * shift + row)[:128] if shift >= 0 else (row[-shift:] + [0] * (-shift))[:128]
+            row = ([0] * shift + row)[:128]
             new[8 + y] = [v or new[8 + y][x] for x, v in enumerate(row)]
         out.append(changed_cells(old, new))
     return out
@@ -707,7 +709,7 @@ def rule_select(spr):
     spr_put(d, recs[0], [row[:240] for row in hdr])
     spr_put(d, recs[1], [row[240:] for row in hdr])
     for rec, (_, text) in zip(recs[2:8], md_screens.SPECIAL_RULES):
-        spr_put(d, rec, md_screens.render_rule_line_md(text, 18))
+        spr_put(d, rec, labels.rule_line(text, 18, 0xb, snap=True))
     return bytes(d)
 
 
@@ -981,6 +983,14 @@ _END_STRAIGHT = {
 }
 
 
+def _corner_aa(mask, x, y, fill, corner):
+    """Shade exposed corners (>= 2 cardinal misses) with `corner`, else `fill`."""
+    h, w = len(mask), len(mask[0])
+    co = sum(1 for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+             if not (0 <= x + dx < w and 0 <= y + dy < h and mask[y + dy][x + dx]))
+    return corner if co >= 2 else fill
+
+
 def end_bad_top(pat, tbl):
     """OP/END.DAT 0/1 (Normal bad end): remove てっぺん furigana, replace ぺっ -> glossy PTOO! behind Arle
     (zero Arle pixels touched) and おしまい -> rounded THE END with subtle corner anti-aliasing."""
@@ -1033,9 +1043,7 @@ def end_bad_top(pat, tbl):
     for y in range(H):
         for x in range(W):
             if emask[y][x]:
-                co = sum(1 for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
-                         if not (0 <= x + dx < W and 0 <= y + dy < H and emask[y + dy][x + dx]))
-                elayer[y][x] = 8 if co >= 2 else 4
+                elayer[y][x] = _corner_aa(emask, x, y, 4, 8)
     elayer = labels.ring(elayer, 1, {4, 8})
     for y in range(H):
         for x in range(W):
@@ -1100,9 +1108,7 @@ def end_bad_tower(pat, tbl):
                 if edge[y][x]:
                     new[y][x] = 1
                 elif mask[y][x]:
-                    co = sum(1 for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
-                             if not (0 <= x + dx < W and 0 <= y + dy < H and mask[y + dy][x + dx]))
-                    new[y][x] = 14 if co >= 2 else 13
+                    new[y][x] = _corner_aa(mask, x, y, 13, 14)
     return [changed_cells(old, new)]
 
 

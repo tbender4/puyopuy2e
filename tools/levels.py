@@ -8,6 +8,7 @@ spelling one or two lines: a list is a count word, then per sprite y, size and l
 (0x0408: 2x1), attribute (palette 3, priority, tile) and x, relative to the label's
 centre."""
 import struct
+import gfx
 
 STREAM = 0x86339
 TABLE = 0x1e96c
@@ -68,12 +69,7 @@ def apply(prog, streams, at, end, table=TABLE):
     for part, k in pieces.items():
         img = piece_pixels(part)
         for half in (0, 1):
-            data = bytearray(32)
-            for y in range(8):
-                for x in range(8):
-                    data[y * 4 + x // 2] |= img[y][8 * half + x] << (4 if x % 2 == 0 else 0)
-            t = 2 * k + half
-            tiles[t * 32:(t + 1) * 32] = data
+            gfx.tile_put(tiles, 2 * k + half, [r[8 * half:8 * half + 8] for r in img])
     for t in range(2 * len(pieces), 20):            # the glyphs left over: empty
         tiles[t * 32:(t + 1) * 32] = bytes(32)
     for level, sprites in enumerate(lists):

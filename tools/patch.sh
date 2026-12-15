@@ -1,6 +1,6 @@
 #!/bin/sh
 # Apply Puyo Puyo 2 English patches (Mega Drive .ips, Arcade -ips.zip or Saturn/PlayStation .bps).
-# Pure POSIX sh + coreutils (od/awk/dd/tr; unzip/zip for arcade; perl or python3 for disc CRC32 checks).
+# Pure POSIX sh + coreutils (od/awk/dd/tr; unzip/zip or python3 for arcade; perl or python3 for disc CRC32 checks).
 # Usage:
 #   ./patch.sh "Puyo Puyo 2 (Japan) (v1.1).md" puyopuy2e-md-vX.Y.ips [out.md]
 #   ./patch.sh puyopuy2.zip puyopuy2e-arcade-vX.Y-ips.zip [out.zip] [--mame]
@@ -88,6 +88,7 @@ apply_ips() {
         }
     ')
     cp -- "$src" "$dst"
+    chmod u+w -- "$dst"
     printf '%s\n' "$ops" | while read -r op a b c; do
         case "$op" in
             D)
@@ -111,25 +112,14 @@ apply_ips() {
     done
 }
 
-# CRC32 (zlib, as BPS uses) of stdin using the same interpreter as the disc writes.
-crc32_of() {
-    if [ "$engine" = perl ]; then
-        perl -MCompress::Zlib -e 'binmode STDIN; $c = 0; $c = crc32($b, $c) while read(STDIN, $b, 1048576); print "$c\n"'
-    else
-        python3 -c 'import sys, zlib
-c = 0
-for b in iter(lambda: sys.stdin.buffer.read(1 << 20), b""): c = zlib.crc32(b, c)
-print(c)'
-    fi
-}
-
 # Disc BPS (only SourceRead/TargetRead, what make_ips.py writes): copy the source,
-# write the new bytes in place (the target may be longer: Track 1 grows), check the three CRC32s
-# with perl or python3.
+# write the new bytes in place (the target may be longer: Track 1 grows), check all three CRC32s
+# in a single perl or python3 pass.
 apply_bps() {
     src="$1"
     bps="$2"
     label="$4"
+    if [ -d "$3" ]; then echo "Choose an output file" >&2; exit 1; fi
     if perl -MCompress::Zlib -Mautodie -e 1 2>/dev/null; then
         engine=perl
     elif python3 -c 'import zlib' 2>/dev/null; then
@@ -138,82 +128,113 @@ apply_bps() {
         echo "BPS patches require Python 3 with zlib or Perl with Compress::Zlib and autodie." >&2
         exit 1
     fi
-    ops=$(od -An -tu1 -v "$bps" | awk '
-        function varint(   d, s, x) {
-            d = 0; s = 1
-            while (1) {
-                if (p >= n - 12) { print "Truncated BPS" > "/dev/stderr"; exit 1 }
-                x = b[p++]; d += (x % 128) * s
-                if (x >= 128) return d
-                s *= 128; d += s
-            }
-        }
-        { for (i = 1; i <= NF; i++) b[n++] = $i + 0 }
-        END {
-            if (n < 19 || b[0]!=66 || b[1]!=80 || b[2]!=83 || b[3]!=49) {
-                print "Invalid BPS header" > "/dev/stderr"; exit 1
-            }
-            p = 4
-            nsrc = varint(); ndst = varint(); m = varint(); p += m
-            if (ndst < nsrc) { print "BPS shrinks the file (not a puyopuy2e patch)" > "/dev/stderr"; exit 1 }
-            pos = 0
-            while (p < n - 12) {
-                c = varint(); k = c % 4; len = int(c / 4) + 1
-                if (k == 1) { printf "D %d %d %d\n", pos, p, len; p += len }
-                else if (k != 0) { print "Unsupported BPS action (not a puyopuy2e patch)" > "/dev/stderr"; exit 1 }
-                pos += len
-            }
-            if (pos != ndst) { print "BPS actions do not cover the target" > "/dev/stderr"; exit 1 }
-            for (k = 0; k < 3; k++) {   # CRC32s of source, target, patch (little-endian)
-                q = n - 12 + 4 * k
-                printf "%s%.0f", (k ? " " : "C "),  # %.0f: mawk caps %d at 2^31-1
-                    b[q] + b[q+1]*256 + b[q+2]*65536 + b[q+3]*16777216
-            }
-            print ""
-        }
-    ')
-    crcs=$(printf '%s\n' "$ops" | tail -n 1)
-    crc_src=$(echo "$crcs" | awk '{print $2}')
-    crc_dst=$(echo "$crcs" | awk '{print $3}')
-    crc_bps=$(echo "$crcs" | awk '{print $4}')
-    if [ "$(head -c $(($(wc -c < "$bps") - 4)) "$bps" | crc32_of)" != "$crc_bps" ]; then
-        echo "$bps is corrupt (patch CRC32 mismatch)" >&2; exit 1
-    elif [ "$(crc32_of < "$src")" != "$crc_src" ]; then
-        echo "$label is not the expected base disc (need CRC32 $(printf %08x "$crc_src"))" >&2; exit 1
-    fi
-    if [ -d "$3" ]; then echo "Choose an output file" >&2; exit 1; fi
     dst=$(mktemp "$3.tmp.XXXXXX")
     trap 'rm -f -- "$dst"' EXIT
     cp -- "$src" "$dst"
-    # PS1 has tens of thousands of writes. Avoid starting dd for every one.
+    chmod u+w -- "$dst"
     if [ "$engine" = perl ]; then
-        printf '%s\n' "$ops" | perl -e '
-            use autodie;
-            open my $patch, "<:raw", $ARGV[0];
-            open my $out, "+<:raw", $ARGV[1];
-            while (<STDIN>) {
-                next unless /^D /;
-                my (undef, $pos, $offset, $size) = split;
-                seek $patch, $offset, 0;
-                read($patch, my $bytes, $size) == $size or die "Short patch read";
-                seek $out, $pos, 0;
-                print $out $bytes or die $!;
+        perl -MCompress::Zlib -Mautodie -e '
+            my ($src_p, $bps_p, $dst_p, $label) = @ARGV;
+            open my $bf, "<:raw", $bps_p;
+            local $/; my $p = <$bf>; close $bf;
+            my $n = length($p);
+            die "Invalid BPS header\n" if $n < 19 || substr($p, 0, 4) ne "BPS1";
+            my ($crc_src, $crc_dst, $crc_bps) = unpack("V3", substr($p, $n - 12, 12));
+            die "$bps_p is corrupt (patch CRC32 mismatch)\n" if crc32(substr($p, 0, $n - 4)) != $crc_bps;
+            my $i = 4;
+            my $varint = sub {
+                my ($d, $s) = (0, 1);
+                while (1) {
+                    die "Truncated BPS\n" if $i >= $n - 12;
+                    my $x = ord(substr($p, $i++, 1));
+                    $d += ($x & 0x7f) * $s;
+                    return $d if $x & 0x80;
+                    $s <<= 7; $d += $s;
+                }
+            };
+            my ($nsrc, $ndst, $meta) = ($varint->(), $varint->(), $varint->());
+            $i += $meta;
+            die "BPS shrinks the file (not a puyopuy2e patch)\n" if $ndst < $nsrc;
+            my $crc_file = sub {
+                open my $f, "<:raw", $_[0];
+                my $c = 0; $c = crc32($_, $c) while read($f, $_, 1048576);
+                return $c;
+            };
+            if ((-s $src_p) != $nsrc || $crc_file->($src_p) != $crc_src) {
+                die sprintf("%s is not the expected base disc (need CRC32 %08x)\n", $label, $crc_src);
             }
-        ' "$bps" "$dst"
+            open my $out, "+<:raw", $dst_p;
+            my $pos = 0;
+            while ($i < $n - 12) {
+                my $c = $varint->();
+                my ($k, $len) = ($c & 3, ($c >> 2) + 1);
+                if ($k == 1) {
+                    die "Truncated BPS TargetRead\n" if $i + $len > $n - 12;
+                    seek $out, $pos, 0;
+                    print $out substr($p, $i, $len);
+                    $i += $len;
+                } elsif ($k != 0) {
+                    die "Unsupported BPS action (not a puyopuy2e patch)\n";
+                }
+                $pos += $len;
+            }
+            close $out;
+            die "BPS actions do not cover the target\n" if $pos != $ndst;
+            die "Patched disc does not match the BPS target CRC32\n" if $crc_file->($dst_p) != $crc_dst;
+        ' "$src" "$bps" "$dst" "$label"
     else
-        printf '%s\n' "$ops" | python3 -c '
-import sys
-with open(sys.argv[1], "rb") as patch, open(sys.argv[2], "r+b") as out:
-    for line in sys.stdin:
-        if line.startswith("D "):
-            pos, offset, size = map(int, line.split()[1:])
-            patch.seek(offset)
+        python3 -c '
+import os, struct, sys, zlib
+src_p, bps_p, dst_p, label = sys.argv[1:5]
+p = open(bps_p, "rb").read()
+if len(p) < 19 or p[:4] != b"BPS1":
+    sys.exit("Invalid BPS header")
+crc_src, crc_dst, crc_bps = struct.unpack_from("<III", p, len(p) - 12)
+if (zlib.crc32(p[:-4]) & 0xffffffff) != crc_bps:
+    sys.exit(f"{bps_p} is corrupt (patch CRC32 mismatch)")
+i, end = 4, len(p) - 12
+def varint():
+    global i
+    d, s = 0, 1
+    while True:
+        if i >= end:
+            sys.exit("Truncated BPS")
+        x = p[i]; i += 1
+        d += (x & 0x7f) * s
+        if x & 0x80:
+            return d
+        s <<= 7; d += s
+nsrc, ndst, meta = varint(), varint(), varint()
+i += meta
+if ndst < nsrc:
+    sys.exit("BPS shrinks the file (not a puyopuy2e patch)")
+def crc_file(path):
+    c = 0
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            c = zlib.crc32(b, c)
+    return c & 0xffffffff
+if os.path.getsize(src_p) != nsrc or crc_file(src_p) != crc_src:
+    sys.exit(f"{label} is not the expected base disc (need CRC32 {crc_src:08x})")
+pos = 0
+with open(dst_p, "r+b") as out:
+    while i < end:
+        c = varint()
+        k, ln = c & 3, (c >> 2) + 1
+        if k == 1:
+            if i + ln > end:
+                sys.exit("Truncated BPS TargetRead")
             out.seek(pos)
-            out.write(patch.read(size))
-' "$bps" "$dst"
-    fi
-    if [ "$(crc32_of < "$dst")" != "$crc_dst" ]; then
-        echo "Patched disc does not match the BPS target CRC32" >&2; exit 1
+            out.write(p[i:i + ln])
+            i += ln
+        elif k != 0:
+            sys.exit("Unsupported BPS action (not a puyopuy2e patch)")
+        pos += ln
+if pos != ndst:
+    sys.exit("BPS actions do not cover the target")
+if crc_file(dst_p) != crc_dst:
+    sys.exit("Patched disc does not match the BPS target CRC32")
+' "$src" "$bps" "$dst" "$label"
     fi
     mv -f -- "$dst" "$3"
     trap - EXIT
@@ -262,12 +283,14 @@ case "$PATCH_ABS" in
         echo "Patched Saturn Track 1 written to $OUT_ABS (open $OUT_DIR/Puyo Puyo 2 (English).cue)"
         ;;
     *.[Zz][Ii][Pp])
-        for cmd in unzip zip; do
-            if ! command -v "$cmd" >/dev/null 2>&1; then
-                echo "$cmd is required to patch arcade .zip sets" >&2
-                exit 1
-            fi
-        done
+        if unzip -v >/dev/null 2>&1 && zip -v >/dev/null 2>&1; then
+            zip_engine=infozip
+        elif python3 -c 'import zipfile, zlib' 2>/dev/null; then
+            zip_engine=python3
+        else
+            echo "unzip/zip or python3 (with zlib) is required to patch arcade .zip sets" >&2
+            exit 1
+        fi
         if [ -z "$OUT" ]; then
             if [ "$MAME" -eq 1 ]; then OUT="$ROM_DIR/puyopuy2-en.zip"
             else OUT="$ROM_DIR/puyopuy2e.zip"
@@ -280,8 +303,22 @@ case "$PATCH_ABS" in
         fi
         TMP=$(mktemp -d)
         trap 'rm -rf "$TMP"' EXIT
-        unzip -oqjL "$ROM_ABS" -d "$TMP/rom"
-        unzip -oqjL "$PATCH_ABS" -d "$TMP/ips"
+        if [ "$zip_engine" = infozip ]; then
+            unzip -oqjL "$ROM_ABS" -d "$TMP/rom"
+            unzip -oqjL "$PATCH_ABS" -d "$TMP/ips"
+        else
+            python3 -c '
+import os, sys, zipfile
+for src, dst in ((sys.argv[1], sys.argv[2]), (sys.argv[3], sys.argv[4])):
+    os.makedirs(dst, exist_ok=True)
+    with zipfile.ZipFile(src) as z:
+        for info in z.infolist():
+            if info.is_dir(): continue
+            name = os.path.basename(info.filename.replace("\\", "/")).lower()
+            if name and name not in (".", ".."):
+                with open(os.path.join(dst, name), "wb") as f: f.write(z.read(info))
+' "$ROM_ABS" "$TMP/rom" "$PATCH_ABS" "$TMP/ips"
+        fi
         for f in epr-17241.ic32 epr-17240.ic31 epr-17239.ic4; do
             if [ ! -f "$TMP/rom/$f" ]; then echo "Missing $f inside $ROM" >&2; exit 1; fi
         done
@@ -297,7 +334,15 @@ case "$PATCH_ABS" in
         apply_ips "$TMP/rom/epr-17240.ic31" "$TMP/ips/epr-17240.ic31.ips" "$TMP/out/$OD_OUT"
         cp "$TMP/rom/epr-17239.ic4" "$TMP/out/epr-17239.ic4"
         rm -f "$OUT_ABS"
-        zip -qj "$OUT_ABS" "$TMP/out/$EV_OUT" "$TMP/out/$OD_OUT" "$TMP/out/epr-17239.ic4"
+        if [ "$zip_engine" = infozip ]; then
+            zip -qj "$OUT_ABS" "$TMP/out/$EV_OUT" "$TMP/out/$OD_OUT" "$TMP/out/epr-17239.ic4"
+        else
+            python3 -c '
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
+    for p in sys.argv[2:]: z.write(p, os.path.basename(p))
+' "$OUT_ABS" "$TMP/out/$EV_OUT" "$TMP/out/$OD_OUT" "$TMP/out/epr-17239.ic4"
+        fi
         echo "Patched arcade set written to $OUT_ABS"
         ;;
     *)

@@ -118,11 +118,6 @@ def aids_card_img(img):
 
 SCHEZO = 107            # PUYOSHOW entry: Arle calls Schezo ヘンタイ, the sign flips to タイヘン
 SCHEZO_SIGNS = {52: 'PERVERT', 53: 'TERRIBLE'}
-SCHEZO_NOTE = ('TL: HENTAI (PERVERT)', 'FLIPS INTO', 'TAIHEN (TERRIBLE)')
-SCHEZO_STYLE = 'b'      # a: kana + TL note, b: small English above the kana, c: both
-# the sign is drawn centred on its actor (measured in game: a taller sprite grows both ways),
-# whose centre is about (220, 93) on screen; the note goes to the bottom right of the screen
-NOTE_DX, NOTE_BOTTOM = 64, 112          # note right edge / bottom from the sign's centre: on the floor between Arle and Schezo
 
 
 def _draw_cols(img, cols, x0, y0, fill, edge):
@@ -144,28 +139,17 @@ def _spleen(img, text, x0, y0, fill, edge):
     _draw_cols(img, font.text_columns(text), x0, y0, fill, edge)
 
 
-def schezo_img(old, word, style=None, with_note=False):
-    """keep the kana (the swap is the joke); b: PERVERT / TERRIBLE small above them, a: a TL
-    note at the bottom right instead, c: both. The canvas grows symmetrically so the kana stay put."""
-    style = style or SCHEZO_STYLE
+def schezo_img(old, word):
+    """keep the kana (the swap is the joke) with PERVERT / TERRIBLE small above them.
+    The canvas grows symmetrically so the kana stay put."""
     h, w = len(old), len(old[0])
-    top = 12 if style in 'bc' else 0            # room for one Spleen capital line + edge
-    half_h, half_w = h // 2 + top, 40
-    if with_note:
-        half_h, half_w = NOTE_BOTTOM + 2, NOTE_DX + 2
-    W, H = 2 * half_w, 2 * half_h
-    W += -W % 8
+    W, H = 80, 2 * (h // 2 + 12)                # room for one Spleen capital line + edge
     img = [[0] * W for _ in range(H)]
     ox, oy = W // 2 - w // 2, H // 2 - h // 2
     for y in range(h):
         img[oy + y][ox:ox + w] = old[y]
-    if style in 'bc':
-        cols = len(font.text_columns(word))
-        _spleen(img, word, W // 2 - cols // 2, oy - 13, 12, 1)        # the kana's yellow, black edge
-    if with_note:
-        for n, line in enumerate(SCHEZO_NOTE):
-            cols = len(font.text_columns(line))
-            _spleen(img, line, W // 2 + NOTE_DX - cols - 1, H // 2 + NOTE_BOTTOM - 13 * (3 - n) - 2, 15, 1)
+    cols = len(font.text_columns(word))
+    _spleen(img, word, W // 2 - cols // 2, oy - 13, 12, 1)        # the kana's yellow, black edge
     return img
 
 

@@ -12,7 +12,7 @@ class BlockPIL:
 
 
 sys.meta_path.insert(0, BlockPIL())
-import lz, logo, romset, make_puyopuy2e
+import lz, logo, menu_credits, romset, versions, make_puyopuy2e
 
 
 def check_checksums(prog):
@@ -57,6 +57,10 @@ def main():
             prog = bytearray(len(ev) * 2)
             prog[0::2], prog[1::2] = ev, odd
             check_checksums(prog)
+            cred_at = struct.unpack_from('>I', prog, 0x2b2c)[0]
+            cred = bytes(prog[cred_at:prog.index(0xff, cred_at)])
+            assert versions.VERSIONS['arcade'].upper().encode('ascii') in cred
+            assert all(h in cred for h in menu_credits.BASE_HANDLES) and b'DOMINO054' not in cred
             # Nomi defeat/win panel (0x0a602d rows 8..15) background fill must stay blank in 0x0a5ce6
             nomi_map, _ = lz.decompress(prog, 0xa602d)
             nomi_tiles, _ = lz.decompress(prog, 0xa5ce6)
