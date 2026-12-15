@@ -173,9 +173,10 @@ def _line_text(x, text, lw, w, o, whole):
     return text
 
 
-def apply(pat, tbl, screens, outline, whole_outline=True):
+def apply(pat, tbl, screens, outline, whole_outline=True, grow=False):
     """(new PAT, new TBL): the screens' lines drawn from strips; the tiles still used elsewhere kept.
-    outline: the text_img outline of every map, or a list of one per map"""
+    outline: the text_img outline of every map, or a list of one per map.
+    grow: allow the PAT sheet to grow in 16-px rows up to HALF (240 px, one VRAM upload) when needed"""
     ms = maps(tbl)
     assert len(screens) == len(ms), 'one screen per map'
     outlines = outline if isinstance(outline, list) else [outline] * len(ms)
@@ -240,12 +241,18 @@ def apply(pat, tbl, screens, outline, whole_outline=True):
     free = [(x, y) for y in range(0, height, 16) for x in range(0, 240, 16)
             if not any(x < x1 and x + 16 > x0 and y < y1 and y + 16 > y0 for x0, y0, x1, y1 in used)]
     art = list(dict.fromkeys(e for g in grids for e in g if e[0] in ('old', 'new')))     # kept and new tiles
+    if grow and len(art) > len(free):
+        extra = ((len(art) - len(free) + 14) // 15) * 16
+        assert height + extra <= HALF, 'grown sheet exceeds single %d-px VRAM upload' % HALF
+        sheet.extend([0] * 240 for _ in range(extra))
+        free.extend((x, y) for y in range(height, height + extra, 16) for x in range(0, 240, 16))
+        height += extra
     assert len(art) <= len(free), 'no room for %d kept tiles (%d free)' % (len(art), len(free))
     moved = dict(zip(art, free))
     for e, (x, y) in moved.items():
         for k in range(16):
             sheet[y + k][x:x + 16] = src[e[1][1] + k][e[1][0]:e[1][0] + 16] if e[0] == 'old' else e[1][16 * k:16 * k + 16]
-    new_pat = bytearray(pat[:4])
+    new_pat = bytearray(struct.pack('<I', 15 * (height // 16)) if grow else pat[:4])
     for line in sheet:
         new_pat += bytes(line[x] | line[x + 1] << 4 for x in range(0, 240, 2))
     new_tbl = bytearray(tbl)
@@ -253,7 +260,8 @@ def apply(pat, tbl, screens, outline, whole_outline=True):
         cells = [e[1] if e[0] == 'empty' else _cell(cell[e[1]][0], cell[e[1]][1] + e[2]) if e[0] == 'pair'
                  else _cell(*moved[e]) for e in g]
         struct.pack_into('<%dH' % (w * h), new_tbl, off, *cells)
-    assert len(new_pat) == len(pat), 'the sheet changed size'
+    if not grow:
+        assert len(new_pat) == len(pat), 'the sheet changed size'
     return bytes(new_pat), bytes(new_tbl)
 
 

@@ -178,9 +178,14 @@ with open(src, 'rb') as f:
                        [ps1_credits.page_lines(page, h)], 1))
 for name, opat, otbl, pat, tbl, screens, outline in checks:
     outlines = outline if isinstance(outline, list) else [outline] * len(screens)
-    whole = not name.startswith('SHOW.FLD') and not any(oo and isinstance(t, str) and yy % 16
-                                                        for ls, oo in zip(screens, outlines) for _, yy, t, _ in ls)
+    whole = not any(oo and isinstance(t, str) and yy % 16
+                    for ls, oo in zip(screens, outlines) for _, yy, t, _ in ls)
     height = 16 * ((struct.unpack_from('<I', pat)[0] + 14) // 15)
+    if name.startswith('SHOW.FLD'):
+        assert height <= ps1_screens.HALF, (name, 'credit PAT exceeds 240-px VRAM slot', height)
+        page_img = ps1_screens.map_img(pat, tbl, 0)
+        assert all(x > 0 and row[x - 1] and x + 1 < len(row) and row[x + 1]
+                   for row in page_img for x, v in enumerate(row) if v == 15), (name, 'credit outline clipped')
     for (off, w, h), lines, outline in zip(ps1_screens.maps(tbl), screens, outlines):
         cells = struct.unpack_from('<%dH' % (w * h), tbl, off)
         assert all(c & 0xfe <= 224 and (c >> 8) + 16 + 240 * (c & 1) <= height for c in cells if c & 0xff != 0xff), name

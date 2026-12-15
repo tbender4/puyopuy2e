@@ -1,8 +1,9 @@
 """tools/ps1_credits.py - PlayStation staff roll (SHOW/SHOW.FLD endings 149/151/153/155/157).
 
 All five endings share the same five-page PAT/TBL roll (four 320x400 pages + one 320x224 page),
-redrawn with ps1_screens.apply (outline=1, Spleen 8x16 strips). Names matching Saturn keep Saturn's
-spellings (tools/saturn_credits.py); PS1-only names were verified against Compile / Puyo Puyo credits."""
+redrawn with ps1_screens.apply (outline=1, whole-line outlined Spleen 8x16; each page owns a
+dedicated 240-px VRAM texture page at y=0). Names matching Saturn keep Saturn's spellings
+(tools/saturn_credits.py); PS1-only names were verified against Compile / Puyo Puyo credits."""
 import ps1_lz, ps1_screens
 
 # SHOW/SHOW.FLD container entry -> first PAT entry of the 5-page roll (each page is PAT k, TBL k+1)
@@ -86,7 +87,7 @@ PAGES = (
 
 
 def page_lines(page, h):
-    return [(0, 16 * r, '', 320) for r in range(h)] + [(x, 16 * r, text, 0) for r, x, text in page]
+    return [(0, 16 * r, '', 320) for r in range(h)] + [(x, 16 * r, text, 8 * (len(text) + 1)) for r, x, text in page]
 
 
 def apply_ents(ents):
@@ -97,7 +98,7 @@ def apply_ents(ents):
         k = ENDINGS[0][1] + 2 * i
         pat, tbl = ps1_lz.entry(arc0, k), ps1_lz.entry(arc0, k + 1)
         _, _, h = ps1_screens.maps(tbl)[0]
-        pat, tbl = ps1_screens.apply(pat, tbl, [page_lines(page, h)], 1, whole_outline=False)
+        pat, tbl = ps1_screens.apply(pat, tbl, [page_lines(page, h)], 1, grow=True)
         built.extend((ps1_lz.compress(pat), ps1_lz.compress(tbl)))
     for entry, first in ENDINGS:
         arc = ents[entry]
