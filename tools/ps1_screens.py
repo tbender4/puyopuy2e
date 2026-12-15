@@ -8,7 +8,7 @@ characters k and k+1 of a strip. The strips cover every character pair the Engli
 far more text into the sheet than whole tiles would (same file sizes)."""
 import functools, os, struct
 from collections import Counter, defaultdict
-import font, gfx, labels, levels, logo, md_screens, png, skit_art, saturn_ui, strokes, titles
+import font, gfx, labels, levels, logo, md_screens, png, ps1_lz, skit_art, saturn_ui, strokes, titles
 
 SLOTS = 30                  # 8-px characters per sheet row (240 px)
 HALF = 240                  # sheet rows from here on are the second upload (cell u bit 0)
@@ -774,12 +774,7 @@ def nomi_chr(spr):
     """GM/CHR.DAT entry 3: Nomi's blown-up battle sprites (4: やった -> YAY!, 5: ばたんきゅ~ -> OH NO!)"""
     d = bytearray(spr)
     recs = spr_records(d)
-    yay = labels.render('YAY!', 48, 24, 0xa, 1, shine=0xd)
-    for x in range(48):
-        for y in range(23, -1, -1):
-            if yay[y][x] == 0xa:
-                yay[y][x] = 8
-                break
+    yay = labels.render('YAY!', 48, 24, 0xa, 1, shine=0xd, shade=8)
     spr_put(d, recs[4], [[0] * 48 for _ in range(4)] + yay + [[0] * 48 for _ in range(4)])
     spr_put(d, recs[5], labels.nomi_oh_no_img())
     return bytes(d)
@@ -901,6 +896,18 @@ def show_skit_art(ents):
     # Zombie (143)
     _, recs = show_sprites(ents[143])
     ents[143] = show_sprites_update(ents[143], {25: skit_art.zombie_img(spr_get(ents[143], recs[25][1:]))})
+    # ED_TUU Nomi (155, archive entry 12, sprite 3, 48x48 8bpp): replace ここにいる (y=0..31) with I'M / HERE!
+    arc = ents[155]
+    parts = [arc[e[0]:e[0] + e[1]] if e else None for e in ps1_lz.entries(arc)]
+    d = bytearray(ps1_lz.decompress(parts[12]))
+    _, recs = show_sprites(d)
+    _, w, h, off = recs[3]
+    assert (w, h) == (48, 48) and off + 48 * 48 <= len(d)
+    img = labels.nomi_here_img(fill=49, outline=43, shine=34, shade=29)
+    for y in range(32):
+        d[off + y * 48:off + (y + 1) * 48] = bytes(img[y])
+    parts[12] = ps1_lz.compress(bytes(d))
+    ents[155] = ps1_lz.build(parts)
 
 
 EFFECT01 = 'EF/EFFECT01.SPR'    # the 30分経過 banner that scrolls across Skylla's hot spring skit (Tsuu)

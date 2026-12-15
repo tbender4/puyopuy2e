@@ -161,6 +161,23 @@ def apply_sign_words(ents):
     _apply_masked(ents)
     _apply_rock(ents)
     _apply_zombie(ents)
+    _apply_ed_tuu_nomi(ents)
+
+
+def _apply_ed_tuu_nomi(ents):
+    """ED_TUU (PUYOSHOW 155, block 2, sprite 27, 48x48 8bpp): replace ここにいる (y=0..31) with
+    glossy gold I'M / HERE!, keeping the red arrow (y=33..38) and flea dot (y=43..45) intact."""
+    head, blocks, order = ga.container_parse(ents[155])
+    blk = blocks[2]
+    table, pixels = ga.sprites_parse(blk)
+    _, w, h, addr = table[27]
+    assert (w, h) == (48, 48)
+    off = addr * 8
+    img = labels.nomi_here_img(fill=44, outline=1, shine=31, shade=20)
+    for y in range(32):
+        pixels[off + y * 48:off + (y + 1) * 48] = bytes(img[y])
+    blocks[2] = ga.sprites_pack(blk, pixels)
+    ents[155] = ga.container_pack(head, blocks, order)
 
 
 ROCK_SPAWN = bytes.fromhex('0315c801a6009e00')
@@ -207,6 +224,8 @@ def _apply_zombie(ents):
 # picks the placement at run time (saturn_build.skit_hook): SUBTITLES at the bottom, SPEAKER at the
 # speaker's (x, y), SIGNS ONLY none.
 SUBTITLE_IDS = (0x2F, 0x2E)                 # actor slots for the two lanes, free in every skit
+# ED_NORM (150) spawns fireworks across 0x14..0x2F; slot 0x04 is unused across the entire ending
+SUBTITLE_IDS_BY_ENTRY = {150: (0x04, 0x2E)}
 SUBTITLE_MARK = b'SB'                       # tells saturn_build.skit_hook that a script has subtitles
 # each lane's code starts: anchor bottom-centre (16 0E); sprite priority register 7 (1E 07, no script uses
 # it) set to priority 7 (1C 07 07): over the close-up layers (the endings leave every register at 4)
@@ -217,8 +236,9 @@ ENDING_PREFIX = SUBTITLE_PREFIX + b'\x1d\x07'
 # until its first scene with a sprite set (lane frame 488), ED_TUU has no sprite colours in colour RAM (all 0),
 # so no caption can show there; its first line waits for that scene
 FIRST_SET = {154: 488}
-# ED_TUU's last scene: from this lane frame on, the camera moves the sprites down 1 px a frame (measured)
-PANS = {154: 3413}
+# cues that keep tracking camera X via subtitle_sprite_hook (scale_x = 2.0): ED_MASK "I knew it was Satan all
+# this time..." glides right with Arle to stay clear of Satan's boot when he falls
+TRACK_CAM_X = {(152, 1082)}
 FIRST_LENGTHS = {0x03: 8, 0x13: 3, 0x1B: 3, 0x3F: 2, 0x40: 6, 0x80: 2}    # the scripts' first instructions
 
 
@@ -347,7 +367,8 @@ def apply_subtitles(ents):
             cues.append((first, last, speaker, look))
         tracks = lanes(cues, 'PUYOSHOW %d' % entry)
         actors = []
-        for actor, (k, lane) in zip(SUBTITLE_IDS, enumerate(tracks)):
+        ids = SUBTITLE_IDS_BY_ENTRY.get(entry, SUBTITLE_IDS)
+        for actor, (k, lane) in zip(ids, enumerate(tracks)):
             bodies = []
             for place in ('bottom', 'speaker'):
                 code, at = bytearray(ENDING_PREFIX if entry + 1 in saturn_credits.ENDINGS else SUBTITLE_PREFIX), 0
@@ -361,15 +382,11 @@ def apply_subtitles(ents):
                     elif first > at:
                         assert first > at + 1, 'PUYOSHOW %d: a 1-frame gap' % entry
                         code += struct.pack('<BBH', 0x09, blank, first - at - 1)
-                    # during a pan the caption glides up against it
-                    pan = PANS.get(entry, last)
-                    split = min(max(first, pan), last)
-                    assert 1 not in (split - first, last - split), 'PUYOSHOW %d: a 1-frame wait' % entry
-                    code += struct.pack('<Bhh', 0x0A, x, y - max(0, first - pan))
-                    if split > first:
-                        code += struct.pack('<BBH', 0x09, frame, split - first - 1)
-                    if last > split:
-                        code += struct.pack('<BHhBBH', 0x27, last - split, y - (last - pan), 0x09, frame, last - split - 1)
+                    if (entry, first) in TRACK_CAM_X:
+                        code += struct.pack('<BII', 0x22, 0x00020000, 0x00010000)
+                    code += struct.pack('<BhhBBH', 0x0A, x, y, 0x09, frame, last - first - 1)
+                    if (entry, first) in TRACK_CAM_X:
+                        code += struct.pack('<BII', 0x22, 0x00010000, 0x00010000)
                     at = last
                 bodies.append(bytes(code + b'\x01'))
             actors.append((actor, *bodies))

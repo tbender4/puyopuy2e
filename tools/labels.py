@@ -14,7 +14,7 @@ def letter_mask(ch):
     return [r[cols[0]:cols[-1] + 1] for r in rows]
 
 
-def render(text, width, height, fill, outline, gap=1, shine=None):
+def render(text, width, height, fill, outline, gap=1, shine=None, shade=None):
     """width x height pixel values: text centred, filled and outlined"""
     masks = [letter_mask(ch) for ch in text]
     w = sum(len(m[0]) for m in masks) + gap * (len(masks) - 1)
@@ -35,6 +35,12 @@ def render(text, width, height, fill, outline, gap=1, shine=None):
             for y in range(height):
                 if img[y][x] == fill:
                     out[y][x] = shine
+                    break
+    if shade is not None:                    # the bottom of each letter a darker colour
+        for x in range(width):
+            for y in range(height - 1, -1, -1):
+                if img[y][x] == fill:
+                    out[y][x] = shade
                     break
     return out
 
@@ -266,6 +272,12 @@ def here_draw(img, fill, colour, keep):
     _draw_tiny(img, "HERE", 10, colour, outline=1)
 
 
+def nomi_here_img(fill, outline, shine, shade):
+    """48x32 glossy I'M / HERE! (MD/arcade Nomi battle sprite, Saturn & PS1 ED_TUU Nomi sprite)"""
+    return (render("I'M", 48, 16, fill, outline, shine=shine, shade=shade)
+            + render("HERE!", 48, 16, fill, outline, shine=shine, shade=shade))
+
+
 def apply_here(streams):
     # Nomi the Flea ("ここにいる" = "I'M HERE" pointing at the 1px white flea dot):
     # 1. Tower 24x24 portrait (0x0c8503 tiles 0x1b..0x23)
@@ -277,21 +289,8 @@ def apply_here(streams):
         put_tiles(btiles, [r[:32] for r in img], sprite_order(t_left, 4, rows, 1))
         put_tiles(btiles, [r[32:48] for r in img], sprite_order(t_right, 2, rows, 1))
 
-    im6 = render("I'M", 48, 16, 0xa, 1, shine=0xf) + render("HERE!", 48, 16, 0xa, 1, shine=0xf)
-    for x in range(48):
-        for y in (15, 31):
-            for yy in range(y, y - 16, -1):
-                if im6[yy][x] == 0xa:
-                    im6[yy][x] = 8
-                    break
-    put_pair(im6, 0x04, 0x14, 4)
-    im7 = render("YAY!", 48, 24, 4, 1, shine=0xf)
-    for x in range(48):
-        for y in range(23, -1, -1):
-            if im7[y][x] == 4:
-                im7[y][x] = 8
-                break
-    put_pair(im7, 0x1c, 0x28, 3)
+    put_pair(nomi_here_img(0xa, 1, 0xf, 8), 0x04, 0x14, 4)
+    put_pair(render("YAY!", 48, 24, 4, 1, shine=0xf, shade=8), 0x1c, 0x28, 3)
     put_pair(nomi_oh_no_img(), 0x2e, 0x3e, 4)
 
     # 3. Center-panel Nomi animations & Tower box (0x0a5a1e, 0x0a5ce6, 0x0a602d)

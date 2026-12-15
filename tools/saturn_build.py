@@ -16,6 +16,8 @@ from subtitles import STORY_VALUES
 RAM_BASE = 0x06008000
 TEXT_PUT = 0x009488
 TEXT_PUT_END = 0x0096FC
+# NOTE: 96 B exact fit (0 B spare before TUT_SCRIPT_AT); if this grows, relocate after tutorial scripts (before TUT_SCRIPT_END)
+SUBTITLE_SPRITE_AT = 0x00BCA0   # 96 B unused head of dead MD profile region (before TUT_SCRIPT_AT)
 TUT_SCRIPT_AT = 0x00BD00        # inside 4,472 B dead MD profile region (0x00BCA0..0x00CE17)
 TUT_SCRIPT_END = 0x00CE18
 TUT_PTR_REFS = ((0x043834, 0x06014E24), (0x043E74, 0x06015114))  # Part 1 (9 pages), Part 2 (3 pages)
@@ -281,6 +283,7 @@ STORY_SHOW = 0x0604290C                 # options page 2: draws the STORY DEMO v
 # literals holding the PUYOSHOW loader for the skit script loads: skits; endings (also their container)
 SKIT_LOAD_LITS = (0x0605322C, 0x06053E04)
 SKIT_LOAD, SKIT_SCRIPT = 0x06046360, 0x060E3000
+SUBTITLE_SPRITE_HOOK = 0x0605449A       # VDP1 scaled sprite emitter (0x06054334): before cam_x/y/zoom
 
 
 def _sh2(base, items, lits):
@@ -336,6 +339,31 @@ def skit_hook(base):
     ], {'load': SKIT_LOAD, 'script': SKIT_SCRIPT, 'mode': STORY_VALUE})
 
 
+def subtitle_sprite_hook(base):
+    """Screen-space + 1:1 VDP1 size for subtitle actors (priority register 7, unused by any original
+    script): bypasses cutscene camera pan/zoom and fixes the engine's missing -1 on CMDXB/CMDYB.
+    When scale_x == 2.0 (TRACK_CAM_X cues), still subtracts cam_x so the caption glides with the pan."""
+    return _sh2(base, [
+        0x52F5, 0xE011, 0x002C, 0x8807, ('BT', 'sub'),        # r2 = param; param[0x11] == 7?
+        ('L', 4, 'cx1'), 0x6442, ('L', 2, 'cx2'), 0x6222,     # normal: reproduce 0x0605449A..0x060544A2
+        ('L', 0, 'norm'), 0x402B, 0x342C,                     # jmp 0x060544A4 (delay: add r2, r4)
+        'sub:',
+        ('L', 3, 'cmdxa'), 0xE400,                            # r3 = &CMDXA (0x0607B480); r4 = cam_x = 0
+        0x5022, 0x4029, 0x8802, ('BF', 'nocam'),              # param->scale_x >> 16 == 2?
+        ('L', 4, 'cx1'), 0x6442, ('L', 1, 'cx2'), 0x6112,     # r4 = (*cx1 + *cx2) >> 16
+        0x341C, 0x4429,
+        'nocam:',
+        0x8521, 0x3048, 0x2301,                               # CMDXA = param->x - r4
+        0x8522, 0x8131,                                       # CMDYA = param->y
+        0x50F2, 0x70FF, 0x8132,                               # CMDXB = sprite_w - 1
+        0x50F1, 0x70FF, 0x8133,                               # CMDYB = sprite_h - 1
+        ('L', 0, 'done'), 0x402B, 0x0009,                     # jmp 0x06054542; nop
+    ], {
+        'cx1': 0x060D3320, 'cx2': 0x060D3338, 'norm': 0x060544A4,
+        'cmdxa': 0x0607B480, 'done': 0x06054542,
+    })
+
+
 def _apply_story_demo(prog):
     def put(ram, old, new):
         at = ram - RAM_BASE
@@ -363,6 +391,13 @@ def _apply_story_demo(prog):
     # mov.l value,r0; mov.b @r0,r0; extu.b; shll2 x2; mov.l records,r4; add r0,r4; mov.l print,r3; jsr; nop
     put(STORY_SHOW, bytes.fromhex('d0166000600ca00c0009d415d30e430b0009a00a0009d413d30b430b0009a0040009880089f1880189f5'),
         bytes.fromhex('d0166000600c40084008d415340cd30e430b0009') + bytes.fromhex('0009') * 11)
+    # Screen-space + 1:1 VDP1 size hook for subtitle actors (priority register 7)
+    sub_at = RAM_BASE + SUBTITLE_SPRITE_AT
+    sub_hook = subtitle_sprite_hook(sub_at)
+    assert SUBTITLE_SPRITE_AT + len(sub_hook) <= TUT_SCRIPT_AT, 'subtitle_sprite_hook overflows slot'
+    prog[SUBTITLE_SPRITE_AT:SUBTITLE_SPRITE_AT + len(sub_hook)] = sub_hook
+    put(SUBTITLE_SPRITE_HOOK, bytes.fromhex('d4326442d2326222342c'),
+        bytes.fromhex('d001402b0009') + struct.pack('>I', sub_at))
     return records + len(recs)
 
 

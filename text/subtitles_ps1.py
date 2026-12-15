@@ -842,7 +842,7 @@ SUBTITLES = {
         (1295, 1473, (160, 218), 'I knew it was Satan all this time...'),  # Arle: なーんだやっぱりサタンじゃん
         (1552, 1696, (160, 218), "Carby, let's go home."),  # Arle: カーくんお家帰ろーか
         (1700, 1800, (160, 190), 'W-wait!'),  # opponent: ま、まってくれ・・・・
-        (1871, 2130, (160, 190), 'How... why did you know I was Satan?'),  # opponent: どうして、なぜ、私がサタンだとわかったのだ
+        (1871, 2130, (160, 190), 'How... how did you know I was Satan?'),  # opponent: どうして、なぜ、私がサタンだとわかったのだ
         (2195, 2382, (160, 218), 'I already told you that before the battle.'),  # Arle: ぼくは戦う前から言ってたじゃないか
         (2413, 2526, (160, 190), 'N-no!'),  # opponent: そっそんな～
         (2530, 2683, (160, 218), "I'm starting to get tired now. Bye-bye!"),  # Arle: ぼく、もうつかれたよ バイバイ

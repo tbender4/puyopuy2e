@@ -330,8 +330,14 @@ for entry, first in ps1_credits.ENDINGS:
     oarc, narc = oents[entry], nents[entry]
     n_sub = struct.unpack_from('<I', oarc)[0]
     changed_sub = {k for k in range(n_sub) if ps1_lz.entry(oarc, k) != ps1_lz.entry(narc, k)}
-    assert changed_sub == set(range(first, first + 10)), (entry, changed_sub)
+    expected_sub = set(range(first, first + 10)) | ({12} if entry == 155 else set())
+    assert changed_sub == expected_sub, (entry, changed_sub)
     assert [ps1_lz.entry(narc, k) for k in range(first, first + 10)] == ref_roll, entry
+    if entry == 155:                                        # ED_TUU Nomi: y=0..31 replaced, arrow/flea y=32..47 kept
+        od, nd = ps1_lz.entry(oarc, 12), ps1_lz.entry(narc, 12)
+        _, _, _, off = ps1_screens.show_sprites(od)[1][3]
+        assert nd[off:off + 32 * 48] != od[off:off + 32 * 48]
+        assert nd[off + 32 * 48:off + 48 * 48] == od[off + 32 * 48:off + 48 * 48]
 print('PASS SHOW/SHOW.FLD: all skit signs/captions/SFX and 5 staff rolls verified (zero VRAM overlap)')
 
 # 6b. EF/EFFECT01.SPR: the 30分経過 banner redrawn in place (header and palette kept; ink 15 on 0 only)

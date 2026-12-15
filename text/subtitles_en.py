@@ -703,7 +703,7 @@ SUBTITLES = {
         (1217, 1475, (160, 190), "I'll show you who\nthe real Puyo Master is!"),  # opponent: 本物のぷよマスターが誰なのか、私が教えてやろう
         (1538, 1673, (160, 190), 'Heh heh heh heh...'),  # opponent: フフフフ…
         (1714, 2062, (160, 190), 'Ha ha ha ha! Ha ha ha ha!'),  # opponent: ハッハッハッハ。ハッハッハッハ
-        (2074, 2324, (160, 218), 'Ngh... Darn it!'),  # Arle: う、ううう!!くそ~!
+        (2074, 2324, (160, 190), 'Ha... ha-CHOO!'),  # opponent: ハックショーイ!
     ],
     150: [  # ED_NORM.AIF
         (19, 242, (160, 218), "All right! I'm the winner!"),  # Arle: やったー!僕の勝ちだ!
@@ -713,6 +713,8 @@ SUBTITLES = {
         (757, 908, (160, 218), 'The ground is moving!'),  # Arle: 地面が動いてるよ
         (890, 1061, (160, 190), 'I-I have no idea!'),  # opponent: わ、わたしは知らんぞ!
         (1043, 1164, (160, 218), "What's going on?"),  # Arle: どうなってるの?
+        (1916, 2072, (160, 218), "Ah! I'm saved!"),  # Arle: あ、助かったー!
+        (2108, 2323, (160, 190), "I caaan't flyyy!"),  # opponent: 飛ーべーまーしぇーーーん!
     ],
     152: [  # ED_MASK.AIF
         (179, 368, (160, 218), 'Whaaat? No way!'),  # Arle: えぇー、うっそー!

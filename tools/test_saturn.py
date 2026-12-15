@@ -512,6 +512,92 @@ def test_sh2_skit_hook():
     print(f'PASS SH-2 skit_hook behavioral simulation ({len(code)} B, STORY_VALUE 0..3 + unmarked verified)')
 
 
+def test_sh2_subtitle_sprite_hook():
+    """Simulate saturn_build.subtitle_sprite_hook across normal sprite, screen-space subtitle, and TRACK_CAM_X."""
+    base = saturn_build.RAM_BASE + saturn_build.SUBTITLE_SPRITE_AT
+    code = saturn_build.subtitle_sprite_hook(base)
+    assert saturn_build.SUBTITLE_SPRITE_AT + len(code) <= saturn_build.TUT_SCRIPT_AT
+    s8 = lambda v: v - 256 if v >= 128 else v
+    s16 = lambda v: v - 65536 if v >= 32768 else v
+
+    def run(prio, x, y, w, h, scale_x=0x00010000, cx1=0, cx2=0):
+        mem = {base + i: b for i, b in enumerate(code)}
+        r15, param = 0x060FF000, 0x060F0000
+        def w16(a, v): mem[a], mem[a + 1] = (v >> 8) & 0xFF, v & 0xFF
+        def w32(a, v):
+            for i in range(4):
+                mem[a + i] = (v >> (24 - 8 * i)) & 0xFF
+        def r16(a): return (mem.get(a, 0) << 8) | mem.get(a + 1, 0)
+        def r32(a): return (r16(a) << 16) | r16(a + 2)
+        w32(r15 + 0x14, param); w32(r15 + 0x08, w); w32(r15 + 0x04, h)
+        w16(param + 2, x & 0xFFFF); w16(param + 4, y & 0xFFFF); w32(param + 8, scale_x)
+        mem[param + 0x11] = prio
+        w32(0x060D3320, cx1 & 0xFFFFFFFF); w32(0x060D3338, cx2 & 0xFFFFFFFF)
+        r, t, pc = [0] * 16, 0, base
+        r[15] = r15
+
+        def step(at):
+            nonlocal t
+            op = r16(at)
+            hi, rn, rm = op >> 12, (op >> 8) & 0xF, (op >> 4) & 0xF
+            nxt = at + 2
+            if op == 0x0009:
+                pass
+            elif hi == 0xD:
+                r[rn] = r32(((at & ~3) + 4) + (op & 0xFF) * 4)
+            elif hi == 0xE:
+                r[rn] = s8(op & 0xFF) & 0xFFFFFFFF
+            elif hi == 0x7:
+                r[rn] = (r[rn] + s8(op & 0xFF)) & 0xFFFFFFFF
+            elif hi == 0x5:
+                r[rn] = r32(r[rm] + (op & 0xF) * 4)
+            elif hi == 0x0 and (op & 0xF) == 0xC:
+                r[rn] = s8(mem.get(r[0] + r[rm], 0)) & 0xFFFFFFFF
+            elif (op >> 8) == 0x88:
+                t = int((r[0] & 0xFFFFFFFF) == (s8(op & 0xFF) & 0xFFFFFFFF))
+            elif (op >> 8) in (0x89, 0x8B):
+                if ((op >> 8) == 0x89 and t) or ((op >> 8) == 0x8B and not t):
+                    nxt = at + 4 + s8(op & 0xFF) * 2
+            elif hi == 0x6 and (op & 0xF) == 2:
+                r[rn] = r32(r[rm])
+            elif hi == 0x3 and (op & 0xF) == 0xC:
+                r[rn] = (r[rn] + r[rm]) & 0xFFFFFFFF
+            elif hi == 0x3 and (op & 0xF) == 8:
+                r[rn] = (r[rn] - r[rm]) & 0xFFFFFFFF
+            elif hi == 0x4 and (op & 0xFF) == 0x29:
+                r[rn] = (r[rn] >> 16) & 0xFFFF
+            elif (op >> 8) == 0x85:
+                r[0] = s16(r16(r[rm] + (op & 0xF) * 2)) & 0xFFFFFFFF
+            elif hi == 0x2 and (op & 0xF) == 1:
+                w16(r[rn], r[rm])
+            elif (op >> 8) == 0x81:
+                w16(r[rm] + (op & 0xF) * 2, r[0])
+            elif hi == 0x4 and (op & 0xFF) == 0x2B:
+                target = r[rn]
+                step(at + 2)                        # delay slot
+                return target, True
+            else:
+                raise AssertionError(f'unhandled SH-2 op {op:04x} at {at:#x}')
+            return nxt, False
+
+        for _ in range(100):
+            pc, jumped = step(pc)
+            if jumped:
+                return pc, r[4], tuple(s16(r16(0x0607B480 + 2 * i)) for i in range(4))
+        raise AssertionError('subtitle_sprite_hook did not jump')
+
+    # 1. Normal sprite (prio != 7): reproduces r4 = *cx1 + *cx2 and returns to 0x060544A4
+    dest, r4, _ = run(prio=4, x=160, y=218, w=152, h=14, cx1=0x00100000, cx2=0x00050000)
+    assert dest == 0x060544A4 and r4 == 0x00150000
+    # 2. Screen-space subtitle (prio == 7, scale_x == 1.0): ignores camera, writes exact (x, y, w-1, h-1)
+    dest, _, cmd = run(prio=7, x=160, y=218, w=152, h=14, scale_x=0x00010000, cx1=-48 << 16)
+    assert dest == 0x06054542 and cmd == (160, 218, 151, 13), cmd
+    # 3. TRACK_CAM_X subtitle (prio == 7, scale_x == 2.0): subtracts negative cam_x (-48 -> +48) and keeps 1:1
+    dest, _, cmd = run(prio=7, x=160, y=218, w=200, h=14, scale_x=0x00020000, cx1=-48 << 16, cx2=0)
+    assert dest == 0x06054542 and cmd == (208, 218, 199, 13), cmd
+    print(f'PASS SH-2 subtitle_sprite_hook behavioral simulation ({len(code)} B, normal/screen-space/TRACK_CAM_X verified)')
+
+
 def test_saturn_ui_units():
     # 1. patch_vdp2_screen: keeps untouched tiles/art intact, deduplicates glyphs, enforces VRAM cap
     tiles = bytearray(20 * 32)
@@ -630,7 +716,7 @@ def test_game_arts():
             k, out = block, []
             while s[k] == 3:
                 actor, pc = struct.unpack_from('<BH', s, k + 1)
-                assert actor in saturn_cutscenes.SUBTITLE_IDS and s[pc:pc + len(prefix)] == prefix
+                assert actor in saturn_cutscenes.SUBTITLE_IDS_BY_ENTRY.get(entry, saturn_cutscenes.SUBTITLE_IDS) and s[pc:pc + len(prefix)] == prefix
                 pc += len(prefix)
                 at, blank = 0, None
                 while s[pc] != 1:
@@ -643,14 +729,15 @@ def test_game_arts():
                         assert op == 9 and blank in (None, f)
                         blank, at = f, at + gap + 1     # 09 f n waits n + 1 frames
                         pc += 4
+                    if s[pc] == 0x22:                   # TRACK_CAM_X toggle (scale_x = 2.0)
+                        pc += 9
                     op, x, y = struct.unpack_from('<Bhh', s, pc)
                     assert op == 0x0A
                     pc, first, frame = pc + 5, at, None
-                    while s[pc] == 0x27 or s[pc] == 9 and frame in (None, s[pc + 1]):    # a pan: glide 27
-                        if s[pc] == 0x27:
-                            pc += 5
-                        else:
-                            frame, at, pc = s[pc + 1], at + struct.unpack_from('<H', s, pc + 2)[0] + 1, pc + 4
+                    while s[pc] == 9 and frame in (None, s[pc + 1]):
+                        frame, at, pc = s[pc + 1], at + struct.unpack_from('<H', s, pc + 2)[0] + 1, pc + 4
+                    if s[pc] == 0x22:                   # restore scale_x = 1.0
+                        pc += 9
                     out.append((first, at, x, y, frame))
                 k += 8
             assert s[k:k + 3] == struct.pack('<BH', 2, moved)
@@ -989,6 +1076,7 @@ if __name__ == '__main__':
     test_lzss_arch_and_vdp1_units()
     test_sh2_text_put_sim()
     test_sh2_skit_hook()
+    test_sh2_subtitle_sprite_hook()
     test_saturn_ui_units()
     test_game_arts()
     test_real_disc()
