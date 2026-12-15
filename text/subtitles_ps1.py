@@ -562,7 +562,8 @@ SUBTITLES = {
         (735, 910, (223, 117), 'Now I want to make you mine even more!', 'Now I want to make\nyou mine even more!'),  # opponent: ますますお前を我がものにしたくなったぞ！
         (942, 1168, (95, 117), 'Th-this voice, these lines...'),  # Arle: こ、この声このセリフ・・・
         (1172, 1341, (95, 117), 'C-could it be... Satan?'),  # Arle: ま、まさかサタンなの？
-        (1420, 1756, (223, 117), "No, you're wrong. I am... Santa!"),  # opponent: いや、ちがうな！私は・・・サンタだっ！
+        (1420, 1704, (223, 117), "No, you're wrong. I am..."),  # opponent: いや、ちがうな！私は・・・
+        (1706, 1786, (223, 117), 'Santa!'),  # opponent: サンタだっ！
         (1945, 2095, (223, 117), 'Well? Do you want it?'),  # opponent: どうだ、欲しいか？
         (2200, 2360, (223, 117), 'Ah... ah... aaah...'),  # opponent: あ、あ、あ～～～
         (2455, 2608, (95, 117), 'Wh-what a lame joke.'),  # Arle: な、なんてしょーもない・・・

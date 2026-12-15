@@ -489,7 +489,8 @@ SUBTITLES = {
         (240, 524, (223, 117), 'Impressive. So you finally reached the top floor.', 'Impressive. So you finally\nreached the top floor.'),  # opponent: さすがだな。ついにこの最上階までやってきたか。
         (586, 780, (223, 117), 'Now I want to make you mine even more!', 'Now I want to make\nyou mine even more!'),  # opponent: ますます、お前を我がものにしたくなったぞ。
         (778, 974, (95, 117), 'C-could it be... Satan?'),  # Arle: ま、まさか、サタンなの?
-        (1003, 1331, (223, 117), "No, you're wrong. I am... Santa!"),  # opponent: いや、違うな。私はサンタだ!
+        (1003, 1264, (223, 117), "No, you're wrong. I am..."),  # opponent: いや、違うな。私は…
+        (1266, 1346, (223, 117), 'Santa!'),  # opponent: サンタだ!
         (1578, 1762, (95, 117), 'Wh-what a lame joke.'),  # Arle: な、なんてしょうもない。
         (1791, 2152, (223, 117), 'And I even had this costume made\nfor my best gag...'),  # opponent: 特注の衣装まで使った、とっておきのギャグだったのだが。
         (2173, 2312, (95, 117), 'Yeah, yeah, I get it.'),  # Arle: はいはい、分かったって。
