@@ -348,11 +348,11 @@ def pick_rival(pat, tbl):
 
 
 def here(spr, k, fill, colour):
-    """the Nomi portrait ここにいる (record k, 24x24) as on the arcade: I'M / HERE; its arrow starts on row 18"""
+    """the Nomi portrait ここにいる (record k, 24x24) as on the arcade: I'M / HERE"""
     d = bytearray(spr)
     rec = spr_records(d)[k]
     img = spr_get(d, rec)
-    labels.here_draw(img, fill, colour, {(x, 18) for x in range(24)})
+    labels.here_draw(img, fill, colour)
     spr_put(d, rec, img)
     return bytes(d)
 

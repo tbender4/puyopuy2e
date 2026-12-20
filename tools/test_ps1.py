@@ -264,6 +264,11 @@ for name, specs in ps1_build.ARCHIVE_SPRITES.items():
         assert recs == records(n) and len(o) == len(n), (name, k)
         changed = {i for i, r in enumerate(recs) if ps1_screens.spr_get(o, r) != ps1_screens.spr_get(n, r)}
         assert changed == expected[name][k], (name, k, changed)
+        if name == 'GM/MENU.DAT' and k in (4, 8):
+            index, fill, arrow = (3, 3, 8) if k == 4 else (9, 7, 5)
+            portrait = ps1_screens.spr_get(n, recs[index])
+            assert portrait[17][2:22] == [fill] * 9 + [1, 1] + [fill] * 9
+            assert portrait[18][2:22] == [fill] * 8 + [1, arrow, 1] + [fill] * 9
 with open(src, 'rb') as f:
     oaf = ps1_iso.read_file(f, 'GM/ALLFACE.DAT', entries)
     omjb = ps1_iso.read_file(f, 'MJB.DAT', entries)
