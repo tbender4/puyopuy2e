@@ -248,6 +248,11 @@ def test_number_versions():
     assert vers == {'ps1': ('v1.1', True)}
     vers, _, new = release_of({'puyopuy2e-ps1.bps': b'P2'})
     assert vers == {'ps1': ('v1.1', False)} and not new
+    v_map['ps1'] = 'v1.1.1'
+    vers, names, _ = release_of({'puyopuy2e-ps1.bps': b'P3'})
+    assert vers == {'ps1': ('v1.1.1', True)} and 'puyopuy2e-ps1-v1.1.1.bps' in names
+    vers, _, new = release_of({'puyopuy2e-ps1.bps': b'P3'})
+    assert vers == {'ps1': ('v1.1.1', False)} and not new
     for name in ('src.bin', 'puyopuy2e-ps1.bin', 'puyopuy2e-ps1-jp.bps', 'puyopuy2e-ps1-v1.0-jp.bps',
                  'puyopuy2e-saturn-bot.bps', 'game.cue', 'puyopuy2.zip'):
         try:

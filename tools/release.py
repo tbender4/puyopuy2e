@@ -16,7 +16,7 @@ API_BASE = 'https://api.github.com'
 UPLOAD_BASE = 'https://uploads.github.com'
 HTTP_TIMEOUT = 60
 PLATFORMS = {'arcade': 'Arcade', 'md': 'Mega Drive', 'saturn': 'Saturn', 'ps1': 'PlayStation'}
-PATCH_NAME = re.compile(r'puyopuy2e-(arcade|md|saturn|ps1)(?:-v(\d+)\.(\d+))?([-.].+)')
+PATCH_NAME = re.compile(r'puyopuy2e-(arcade|md|saturn|ps1)(?:-(v\d+\.\d+(?:\.\d+)?))?([-.].+)')
 SUMS = 'SHA256SUMS.txt'
 
 
@@ -37,8 +37,8 @@ def number_versions(dist, prev=None, vers=versions.VERSIONS):
     for name, data in (prev or {}).items():
         m = PATCH_NAME.fullmatch(name)
         if m and m[2]:          # releases before versioned numbering (e.g. RC) count as no release
-            prev_ver[m[1]] = f'v{m[2]}.{m[3]}'
-            prev_key[m[1], m[4]] = patch_key(name, data)
+            prev_ver[m[1]] = m[2]
+            prev_key[m[1], m[3]] = patch_key(name, data)
     dist = Path(dist)
     patches = {}
     for f in sorted(dist.iterdir()):
@@ -48,9 +48,9 @@ def number_versions(dist, prev=None, vers=versions.VERSIONS):
             continue
         m = PATCH_NAME.fullmatch(f.name)
         if (not m or not f.name.endswith(('.ips', '.bps', '-ips.zip'))
-                or (m[1] == 'ps1' and m[4] != '.bps') or f.name.endswith('-bot.bps')):
+                or (m[1] == 'ps1' and m[3] != '.bps') or f.name.endswith('-bot.bps')):
             raise SystemExit(f'Unexpected release file: {f.name}')
-        patches.setdefault(m[1], []).append((f, m[4]))
+        patches.setdefault(m[1], []).append((f, m[3]))
     versions = {}
     renames = []
     for plat, items in patches.items():
