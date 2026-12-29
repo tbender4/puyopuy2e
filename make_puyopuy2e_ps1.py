@@ -38,17 +38,17 @@ def verify_disc(src, allow_modified=False):
         print(f'Warning: modified disc ({size} bytes, CRC32 {crc:08x}). Compatibility is unverified.', file=sys.stderr)
 
 
-def build_bin(src, out_bin, region='us', *, allow_modified=False):
+def build_bin(src, out_bin, region='us', *, allow_modified=False, bot=False):
     verify_disc(src, allow_modified)
     if os.path.exists(out_bin) and os.path.samefile(src, out_bin):
         raise SystemExit(f'refusing to overwrite the input disc: {src}')
-    files = ps1_build.build(src)
+    files, extra_files = ps1_build.build_with_extras(src, bot=bot)
     sectors = movie_subs.prepare(src, files)
     folder = os.path.dirname(os.path.abspath(out_bin))
     os.makedirs(folder, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         staged = os.path.join(tmp, 'disc.bin')
-        ps1_iso.patch_iso(src, staged, files, region)
+        ps1_iso.patch_iso(src, staged, files, region, extra_files=extra_files or None)
         with open(staged, 'r+b') as f:
             f.seek(movie_subs.FIRST_SECTOR * ps1_iso.SECTOR_RAW)
             f.write(sectors)
@@ -61,6 +61,8 @@ def main():
                    help='accept compatible modified Rev 1 BINs with a different checksum or sector count')
     p.add_argument('--region', choices=('us', 'jp'), default='us',
                    help='PlayStation disc region (default: us, jp keeps the original license)')
+    p.add_argument('--bot', action='store_true',
+                   help='opt-in: install on-hardware PS1 P1 bot (hold Up+Start on 1P difficulty select)')
 
     p.add_argument('src', nargs='?')
     p.add_argument('out', nargs='?')
@@ -76,7 +78,7 @@ def main():
     if os.path.exists(cue) and os.path.isfile(src) and os.path.samefile(src, cue):
         p.error('refusing to overwrite the input disc with a cue sheet')
     try:
-        build_bin(src, out_bin, args.region, allow_modified=args.allow_modified)
+        build_bin(src, out_bin, args.region, allow_modified=args.allow_modified, bot=args.bot)
     except (ValueError, KeyError, AssertionError) as exc:
         p.error(f'incompatible PlayStation disc: {exc}')
     with open(cue, 'w', newline='\r\n') as f:

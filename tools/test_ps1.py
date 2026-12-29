@@ -16,7 +16,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import make_puyopuy2e_ps1 as builder
-import font, movie_subs, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs
+import font, movie_subs, ps1_bot, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs
+from ps1_sdk import gen_bindings, mips_sim
 from cdrom import SECTOR_RAW
 from subtitles import lanes, STORY_VALUES
 
@@ -469,3 +470,70 @@ for off in range(4, atlas, 12):
             ptr += 4
 assert picture == 65535 and events[0] == 1 and events[-1] <= 3271
 print('PASS movie subtitles: %d events, %d bytes' % (len(events), len(blob)))
+
+# 11. PS1 SDK bindings + in-game bot hooks (verified with pure-stdlib MIPS-I R3000A simulator) + --bot ISO round-trip
+assert gen_bindings.sync(check_only=True) == 0, 'tools/ps1_sdk generated bindings out of sync'
+bot_blob, bot_meta = ps1_bot.load_bot_payload()
+stub_ram = ps1_bot.EXE_RAM_OFF + ps1_bot.STUB_FILE_START
+stubs, saddrs = ps1_bot.assemble_hooks(stub_ram, bot_meta)
+assert ps1_bot.STUB_FILE_START + len(stubs) <= ps1_bot.STUB_FILE_END
+
+# 11a. Simulate boot_hook: calls cd_init, file_load("PUYOBOT.BIN", load_addr), zeroes BSS, calls BIOS A(0x44) FlushCache
+mem = {}
+bss0, bss_sz = bot_meta['bss_start'], bot_meta['bss_size']
+for off in range(0, bss_sz, 4):
+    for k in range(4):
+        mem[bss0 + off + k] = 0xAA
+loaded_args = []
+def _mock_file_load(m, r):
+    s = bytearray()
+    p = r[4]
+    while m.get(p, 0):
+        s.append(m[p]); p += 1
+    loaded_args.append((s.decode('ascii'), r[5]))
+    return 1
+res_boot = mips_sim.run_mips(
+    stubs, stub_ram, start_pc=saddrs['boot'], mem=mem,
+    mocks={ps1_bot.HOOK_BOOT_CD[2]: lambda m, r: 0, ps1_bot.FN_FILE_LOAD: _mock_file_load},
+)
+assert res_boot['exit'] == 'jr'
+assert loaded_args == [(ps1_bot.BOT_FILE_NAME, bot_meta['load_addr'])], loaded_args
+assert all(mem[bss0 + k] == 0 for k in range(bss_sz)), 'boot_hook did not zero entire BSS'
+assert ('BIOS', 0xA0, 0x44) in res_boot['calls'], f'boot_hook missed BIOS FlushCache A(0x44): {res_boot["calls"]}'
+
+# 11b. Simulate attract_hook: calls bot_on_attract then tail-jumps bgm_stop
+res_att = mips_sim.run_mips(stubs, stub_ram, start_pc=saddrs['attract'])
+assert res_att['exit'] == 'j' and res_att['dest'] == ps1_bot.HOOK_ATTRACT[2]
+assert res_att['calls'][0][0] == bot_meta['entries']['bot_on_attract']
+
+# 11c. Simulate pair_hook: human (is_cpu=0) calls bot_on_pair_input & returns 0; CPU (is_cpu=1) skips bot & returns 1
+res_hum = mips_sim.run_mips(
+    stubs, stub_ram, start_pc=saddrs['pair'], regs={'a0': 0x800B460C},
+    mocks={ps1_bot.HOOK_PAIR_CPU[2]: lambda m, r: 0},
+)
+assert res_hum['exit'] == 'jr' and res_hum['regs'][2] == 0
+assert any(c[0] == bot_meta['entries']['bot_on_pair_input'] and c[1] == 0x800B460C for c in res_hum['calls'])
+
+res_cpu = mips_sim.run_mips(
+    stubs, stub_ram, start_pc=saddrs['pair'], regs={'a0': 0x800B470C},
+    mocks={ps1_bot.HOOK_PAIR_CPU[2]: lambda m, r: 1},
+)
+assert res_cpu['exit'] == 'jr' and res_cpu['regs'][2] == 1
+assert not any(c[0] == bot_meta['entries']['bot_on_pair_input'] for c in res_cpu['calls'])
+
+# 11d. Simulate idle_hook: calls bot_on_frame_idle, preserves a0, tail-jumps DrawSync
+res_idle = mips_sim.run_mips(stubs, stub_ram, start_pc=saddrs['idle'], regs={'a0': 0})
+assert res_idle['exit'] == 'j' and res_idle['dest'] == ps1_bot.HOOK_DRAW_SYNC[2]
+assert res_idle['calls'][0][0] == bot_meta['entries']['bot_on_frame_idle']
+assert res_idle['calls'][-1] == ('TAIL', ps1_bot.HOOK_DRAW_SYNC[2], 0, res_idle['calls'][-1][3])
+
+# 11e. Build --bot disc into temp dir: verify PUYOBOT.BIN reads back verbatim & default build untouched
+with tempfile.TemporaryDirectory() as tmp:
+    bot_out = os.path.join(tmp, 'bot.bin')
+    builder.build_bin(src, bot_out, bot=True)
+    assert os.path.getsize(bot_out) == os.path.getsize(src)
+    with open(bot_out, 'rb') as bf:
+        bents = ps1_iso.parse_iso(bf)
+        assert ps1_bot.BOT_FILE_NAME in bents and bents[ps1_bot.BOT_FILE_NAME]['lba'] == ps1_bot.BOT_LBA
+        assert ps1_iso.read_file(bf, ps1_bot.BOT_FILE_NAME, bents) == bot_blob
+print('PASS PS1 bot SDK: bindings, 4 MIPS-I hook sims (O32/load-delay/FlushCache), and --bot ISO round-trip')

@@ -73,9 +73,91 @@ def read_file(f, name, entries):
     return b''.join(_user(f, e['lba'] + i) for i in range(e['sectors']))[:e['size']]
 
 
-def patch_iso(src_bin, out_bin, replacements, region='us'):
+def _build_iso_dir_record(name_bytes, lba, size, xa_su):
+    """Build an even-length ISO-9660 + CD-ROM XA directory record."""
+    nl = len(name_bytes)
+    pad = b'\0' if nl % 2 == 0 else b''
+    rec_len = 33 + nl + len(pad) + len(xa_su)
+    # 7-byte recording date (1996-11-15 00:00:00 +09:00), flags=0 (file), vol_seq=1
+    date7 = bytes([96, 11, 15, 0, 0, 0, 36])
+    hdr = struct.pack('<BBII', rec_len, 0, lba, 0)  # overwrite big-endian LBA below
+    rec = (
+        bytes([rec_len, 0])
+        + struct.pack('<I', lba) + struct.pack('>I', lba)
+        + struct.pack('<I', size) + struct.pack('>I', size)
+        + date7
+        + bytes([0, 0, 0])  # flags=0 (file), unit=0, gap=0
+        + struct.pack('<H', 1) + struct.pack('>H', 1)
+        + bytes([nl]) + name_bytes + pad + xa_su
+    )
+    assert len(rec) == rec_len
+    return rec
+
+
+def _insert_root_entries(f, extra_files):
+    """Write extra_files [(name, lba, data), ...] to Form 1 sectors and insert into root directory."""
+    total_secs = f.seek(0, os.SEEK_END) // SECTOR_RAW
+    pvd = _user(f, 16)
+    root_lba = struct.unpack_from('<I', pvd, 156 + 2)[0]
+    root_sz = struct.unpack_from('<I', pvd, 156 + 10)[0]
+    if root_sz != SECTOR_USER:
+        raise ValueError(f'Expected 1-sector root dir, got {root_sz}')
+
+    # Parse existing root dir records
+    f.seek(root_lba * SECTOR_RAW)
+    root_raw = f.read(SECTOR_RAW)
+    rsec = root_raw[DATA:DATA + SECTOR_USER]
+    recs = []
+    xa_file_su = None
+    i = 0
+    while i < SECTOR_USER and rsec[i]:
+        n = rsec[i]
+        rec = rsec[i:i + n]
+        nl = rec[32]
+        nm = rec[33:33 + nl]
+        if (rec[25] & 2) == 0 and xa_file_su is None:
+            xa_file_su = rec[33 + nl + (0 if nl % 2 else 1):]
+        recs.append((nm, rec))
+        i += n
+    if not xa_file_su:
+        xa_file_su = bytes.fromhex('000000000d555841000000000000')
+
+    for name, lba, data in extra_files:
+        if '/' in name:
+            raise ValueError(f'extra_files only supports root-dir files, got {name!r}')
+        secs = (len(data) + SECTOR_USER - 1) // SECTOR_USER
+        if lba + secs > total_secs:
+            raise ValueError(f'{name} (LBA {lba}+{secs}) extends past end of disc ({total_secs})')
+        # Write Form 1 sectors with Mode 2 Form 1 Data/EOF subheaders and fresh EDC/ECC
+        for s in range(secs):
+            f.seek((lba + s) * SECTOR_RAW)
+            raw = bytearray(f.read(SECTOR_RAW))
+            sub = b'\x00\x00\x89\x00' if s == secs - 1 else b'\x00\x00\x08\x00'
+            raw[16:20] = sub
+            raw[20:24] = sub
+            chunk = data[s * SECTOR_USER:(s + 1) * SECTOR_USER].ljust(SECTOR_USER, b'\0')
+            f.seek((lba + s) * SECTOR_RAW)
+            f.write(encode_form1_sector(bytes(raw), chunk))
+        iso_name = (name.upper() + ';1').encode('ascii')
+        new_rec = _build_iso_dir_record(iso_name, lba, len(data), xa_file_su)
+        # Keep '.' and '..' first, then alphabetical order per ECMA-119
+        dot_recs = recs[:2]
+        rest = [r for r in recs[2:] if r[0] != iso_name]
+        rest.append((iso_name, new_rec))
+        rest.sort(key=lambda kv: kv[0])
+        recs = dot_recs + rest
+
+    new_rsec = b''.join(rec for _, rec in recs)
+    if len(new_rsec) > SECTOR_USER:
+        raise ValueError(f'Root directory overflow ({len(new_rsec)} > {SECTOR_USER})')
+    f.seek(root_lba * SECTOR_RAW)
+    f.write(encode_form1_sector(root_raw, new_rsec.ljust(SECTOR_USER, b'\0')))
+
+
+def patch_iso(src_bin, out_bin, replacements, region='us', extra_files=None):
     """copy src_bin to out_bin and write each {name: data} (same size as the file) over its sectors;
-    region 'us' replaces the Japanese license text with the American one, 'jp' keeps it"""
+    region 'us' replaces the Japanese license text with the American one, 'jp' keeps it.
+    Optional extra_files=[(name, lba, data), ...] writes root-dir Form 1 files into unused sectors."""
     if region not in ('us', 'jp'):
         raise ValueError(f'unknown PlayStation region: {region}')
     os.makedirs(os.path.dirname(os.path.abspath(out_bin)), exist_ok=True)
@@ -91,6 +173,8 @@ def patch_iso(src_bin, out_bin, replacements, region='us'):
                 raw = f.read(SECTOR_RAW)
                 f.seek((e['lba'] + i) * SECTOR_RAW)
                 f.write(encode_form1_sector(raw, data[i * SECTOR_USER:(i + 1) * SECTOR_USER].ljust(SECTOR_USER, b'\0')))
+        if extra_files:
+            _insert_root_entries(f, extra_files)
         if region == 'us':
             f.seek(LICENSE_LBA * SECTOR_RAW)
             raw = f.read(SECTOR_RAW)

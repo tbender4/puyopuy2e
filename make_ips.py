@@ -127,12 +127,12 @@ def build_saturn_bps(src_bin, out_dir, modes, bot=False):
     return artifacts
 
 
-def build_ps1_bps(src_bin, out_dir):
+def build_ps1_bps(src_bin, out_dir, bot=False):
     # PlayStation has a fixed logo, even when several variants are requested.
     with tempfile.TemporaryDirectory(prefix='pp2e_bps_') as td:
         built_bin = os.path.join(td, 'disc.bin')
-        make_puyopuy2e_ps1.build_bin(src_bin, built_bin)
-        fname = 'puyopuy2e-ps1.bps'
+        make_puyopuy2e_ps1.build_bin(src_bin, built_bin, bot=bot)
+        fname = f'puyopuy2e-ps1{"-bot" if bot else ""}.bps'
         with open(src_bin, 'rb') as sf, mmap.mmap(sf.fileno(), 0, access=mmap.ACCESS_READ) as src:
             return [_verified_bps(src, built_bin, out_dir, fname, make_puyopuy2e_ps1.ORIG_CRC)]
 
@@ -175,6 +175,8 @@ def main():
                    help='include opt-in Dual-SH2 P1 bot in Saturn BPS patches (writes *-bot.bps; not for CI/CD)')
     p.add_argument('--no-saturn', action='store_true', help='skip Saturn BPS patches')
     p.add_argument('--ps1', help=f'path to {make_puyopuy2e_ps1.ORIG_NAME}')
+    p.add_argument('--ps1-bot', action='store_true',
+                   help='include opt-in hardware-accelerated P1 bot in PlayStation BPS patch (writes puyopuy2e-ps1-bot.bps)')
     p.add_argument('--no-ps1', action='store_true', help='skip PlayStation BPS patch')
     args = p.parse_args()
 
@@ -190,7 +192,7 @@ def main():
         (args.no_saturn, args.saturn or os.path.join(rom_root, 'saturn', make_puyopuy2e_saturn.ORIG_NAME),
          '--no-saturn', build_saturn_bps, (modes, args.saturn_bot)),
         (args.no_ps1, args.ps1 or os.path.join(rom_root, 'ps1', make_puyopuy2e_ps1.ORIG_NAME),
-         '--no-ps1', build_ps1_bps, ()),
+         '--no-ps1', build_ps1_bps, (args.ps1_bot,)),
     ]
     jobs = [job[1:] for job in jobs if not job[0]]
     if not jobs:

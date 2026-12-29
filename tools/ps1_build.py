@@ -6,7 +6,7 @@ screens, MJB.DAT CHAIN, tower wallpaper, OP/END.DAT bad ending, EF/EFFECT01.SPR 
 SHOW/SHOW.FLD staff rolls, skit art, and cutscene subtitles (tools/ps1_subs.py)."""
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'text'))
-import font, menu_credits, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs, script_en, text, versions
+import font, menu_credits, ps1_bot, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs, script_en, text, versions
 from subtitles import STORY_VALUES
 from subtitles_ps1 import SUBTITLES
 
@@ -188,8 +188,15 @@ def apply_story(exe, at):
         struct.pack_into('<I', exe, STORY_SHOW - RAM + 4 * k, w)
 
 
-def build(src_bin):
-    """{disc file name: new contents}"""
+def build(src_bin, *, bot=False):
+    """{disc file name: new contents} (or when bot=True, also includes '_extra_files' key?
+    No: returns {disc file name: new contents}, and ps1_bot.apply(exe) populates extra_files via build_with_extras)"""
+    files, _ = build_with_extras(src_bin, bot=bot)
+    return files
+
+
+def build_with_extras(src_bin, *, bot=False):
+    """({disc file name: new contents}, extra_files [(name, lba, bytes), ...])"""
     with open(src_bin, 'rb') as f:
         entries = ps1_iso.parse_iso(f)
         exe = bytearray(ps1_iso.read_file(f, EXE, entries))
@@ -226,4 +233,5 @@ def build(src_bin):
     sf, at = apply_credits(exe, sfont, at)
     fnt, at = apply_subtitles(exe, fnt, at, tail)
     apply_story(exe, at)
-    return {EXE: bytes(exe), FONT_FILE: fnt, SFONT: sf, **screens}
+    extra_files = ps1_bot.apply(exe) if bot else []
+    return {EXE: bytes(exe), FONT_FILE: fnt, SFONT: sf, **screens}, extra_files
