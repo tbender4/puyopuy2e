@@ -10,7 +10,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, 'font'))
 sys.path.insert(0, os.path.join(ROOT, 'text'))
-import font, game_arts, gfx, labels, levels, logo, md_screens, menu_credits, saturn_arch, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui, script_en, text, titles, versions
+import font, game_arts, gfx, labels, levels, logo, md_screens, menu_credits, saturn_arch, saturn_bot, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui, script_en, text, titles, versions
 from subtitles import STORY_VALUES
 
 RAM_BASE = 0x06008000
@@ -263,6 +263,7 @@ def _apply_text(prog, gfile09):
         at += len(rebuilt)
         if at & 1:
             at += 1
+    return at
 
 
 def _apply_strings(prog):
@@ -286,39 +287,8 @@ SKIT_LOAD, SKIT_SCRIPT = 0x06046360, 0x060E3000
 SUBTITLE_SPRITE_HOOK = 0x0605449A       # VDP1 scaled sprite emitter (0x06054334): before cam_x/y/zoom
 
 
-def _sh2(base, items, lits):
-    """SH-2 words from items: u16, ('L', rn, name) = mov.l literal, ('BF'|'BT', label), 'label:';
-    literals {name: u32} are placed after the code, 4-aligned"""
-    pos, pc = {}, base
-    for it in items:
-        if isinstance(it, str):
-            pos[it[:-1]] = pc
-        else:
-            pc += 2
-    pc += pc & 2
-    for name in lits:
-        pos[name] = pc
-        pc += 4
-    out, pc = bytearray(), base
-    for it in items:
-        if isinstance(it, str):
-            continue
-        if isinstance(it, int):
-            w = it
-        elif it[0] == 'L':
-            d = (pos[it[2]] - ((pc & ~3) + 4)) // 4
-            assert 0 <= d < 256
-            w = 0xD000 | it[1] << 8 | d
-        else:
-            d = (pos[it[1]] - (pc + 4)) // 2
-            assert -128 <= d < 128
-            w = (0x8B00 if it[0] == 'BF' else 0x8900) | d & 0xFF
-        out += struct.pack('>H', w)
-        pc += 2
-    out += bytes((base + len(out)) & 2)
-    for name, v in lits.items():
-        out += struct.pack('>I', v)
-    return bytes(out)
+from saturn_sdk import hooks as _saturn_hooks
+_sh2 = _saturn_hooks._sh2
 
 
 def skit_hook(base):
@@ -413,7 +383,7 @@ CREDIT_ROW, CREDIT_COL, CREDIT_RED = 24, 28, 4          # palette 0: 4 red, 15 w
 CREDIT_SPARE = 75
 
 
-def _apply_credits(prog, hp, at):
+def _apply_credits(prog, hp, at, bot=False):
     """at: the first free byte after the STORY DEMO records"""
     tiles, tmap = hp['chunks'][51], hp['chunks'][52]
     spare = slice(CREDIT_SPARE * gfx.TILE, (CREDIT_SPARE + 4) * gfx.TILE)
@@ -426,7 +396,8 @@ def _apply_credits(prog, hp, at):
     for k, icon in enumerate(menu_credits.ICONS):
         gfx.tile_put(tiles, 1 + k, menu_credits.pixels(icon, CREDIT_RED if k == 2 else menu_credits.FILL))
     gfx.tile_put(tiles, 4, menu_credits.pixels(menu_credits.DOT))
-    ver = versions.VERSIONS['saturn'].upper().replace('.', '{').encode('ascii')
+    ver_str = versions.VERSIONS['saturn'] + ('b' if bot else '')
+    ver = ver_str.upper().replace('.', '{').encode('ascii')
     strings = [(CREDIT_ROW - 1, ver + b'\0')]
     strings += [(CREDIT_ROW + k, bytes([0x78 + k]) + h + b'\0') for k, h in enumerate(menu_credits.HANDLES)]
     lines = []
@@ -515,7 +486,7 @@ def _game_arts(puyoshow, effect):
             'EFFECT.DAT': saturn_cutscenes.apply_effect(effect)}
 
 
-def build(src_bin, logo_mode=logo.DEFAULT_MODE):
+def build(src_bin, logo_mode=logo.DEFAULT_MODE, bot=False):
     """Build patched Saturn files from Track 1 .bin. Returns dict {iso_name: bytes}."""
     with open(src_bin, 'rb') as f:
         entries = saturn_iso.parse_iso(f)
@@ -527,7 +498,7 @@ def build(src_bin, logo_mode=logo.DEFAULT_MODE):
 
     # 1. /0;1 in-place ASCII strings + Milestone B SH-2 8x16 tutorial text engine & font
     _apply_strings(prog)
-    _apply_text(prog, banks['GFILE09.BIN'])
+    tut_end = _apply_text(prog, banks['GFILE09.BIN'])
     story_end = _apply_story_demo(prog)
 
     # 2. VDP1 sprite chunks with /0;1 sprite tables
@@ -600,14 +571,17 @@ def build(src_bin, logo_mode=logo.DEFAULT_MODE):
 
     # 5. Milestone C: Saturn-native H_PUYODT.BIN UI screens + DEMO_G01/G02 Nomi & START! + shared wallpaper
     saturn_ui.apply_hpuyodt(hp)
-    _apply_credits(prog, hp, story_end)
+    _apply_credits(prog, hp, story_end, bot=bot)
     logo.apply_wallpaper(hp['chunks'][68], 0, logo_mode)
     logo.apply_wallpaper(banks['DEMO_G00.BIN']['chunks'][7], 260, logo_mode)
     saturn_ui.apply_demo_g01_nomi(banks['DEMO_G01.BIN']['chunks'][6], banks['DEMO_G01.BIN']['chunks'][7])
     saturn_ui.apply_demo_g02_start(banks['DEMO_G02.BIN']['chunks'][12], banks['DEMO_G02.BIN']['chunks'][13])
     saturn_ui.apply_demo_g02_nomi(banks['DEMO_G02.BIN']['chunks'][12])
 
-    out = {'0': bytes(prog), 'H_PUYODT.BIN': saturn_arch.pack_hpuyodt(hp), **_game_arts(puyoshow, effect)}
+    hp_bytes = saturn_arch.pack_hpuyodt(hp)
+    if bot:
+        hp_bytes = saturn_bot.apply(prog, hp_bytes, tut_end, TUT_SCRIPT_END)
+    out = {'0': bytes(prog), 'H_PUYODT.BIN': hp_bytes, **_game_arts(puyoshow, effect)}
     for name in TARGET_BANKS:
         out[name] = saturn_arch.pack_bank(banks[name])
     return out

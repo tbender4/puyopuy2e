@@ -112,7 +112,7 @@ def build_md_ips(src_md, out_dir, modes):
     return artifacts
 
 
-def build_saturn_bps(src_bin, out_dir, modes):
+def build_saturn_bps(src_bin, out_dir, modes, bot=False):
     """Build and round-trip-verify Saturn Track 1 BPS patches for each logo mode (IPS stops at 16 MB)."""
     make_puyopuy2e_saturn.verify_disc(src_bin)
     artifacts = []
@@ -120,9 +120,9 @@ def build_saturn_bps(src_bin, out_dir, modes):
             mmap.mmap(sf.fileno(), 0, access=mmap.ACCESS_READ) as src:
         built_bin = os.path.join(td, 'track1.bin')
         for mode in modes:
-            saturn_iso.patch_iso(src_bin, built_bin, saturn_build.build(src_bin, logo_mode=mode),
+            saturn_iso.patch_iso(src_bin, built_bin, saturn_build.build(src_bin, logo_mode=mode, bot=bot),
                                  region=saturn_iso.REGION_FREE)
-            fname = f'puyopuy2e-saturn{_mode_suffix(mode)}.bps'
+            fname = f'puyopuy2e-saturn{_mode_suffix(mode)}{"-bot" if bot else ""}.bps'
             artifacts.append(_verified_bps(src, built_bin, out_dir, fname, make_puyopuy2e_saturn.ORIG_CRC))
     return artifacts
 
@@ -171,6 +171,8 @@ def main():
     p.add_argument('--md', default=None, help='path to Puyo Puyo 2 (Japan) (v1.1).md')
     p.add_argument('--no-md', action='store_true', help='skip Mega Drive IPS patches')
     p.add_argument('--saturn', default=None, help=f'path to {make_puyopuy2e_saturn.ORIG_NAME}')
+    p.add_argument('--saturn-bot', action='store_true',
+                   help='include opt-in Dual-SH2 P1 bot in Saturn BPS patches (writes *-bot.bps; not for CI/CD)')
     p.add_argument('--no-saturn', action='store_true', help='skip Saturn BPS patches')
     p.add_argument('--ps1', help=f'path to {make_puyopuy2e_ps1.ORIG_NAME}')
     p.add_argument('--no-ps1', action='store_true', help='skip PlayStation BPS patch')
@@ -186,7 +188,7 @@ def main():
         (args.no_md, args.md or os.path.join(rom_root, make_puyopuy2e_md.ORIG_NAME), '--no-md', build_md_ips, (modes,)),
         (args.no_arcade, args.arcade or os.path.join(rom_root, 'puyopuy2.zip'), '--no-arcade', build_arcade_ips, (modes,)),
         (args.no_saturn, args.saturn or os.path.join(rom_root, 'saturn', make_puyopuy2e_saturn.ORIG_NAME),
-         '--no-saturn', build_saturn_bps, (modes,)),
+         '--no-saturn', build_saturn_bps, (modes, args.saturn_bot)),
         (args.no_ps1, args.ps1 or os.path.join(rom_root, 'ps1', make_puyopuy2e_ps1.ORIG_NAME),
          '--no-ps1', build_ps1_bps, ()),
     ]

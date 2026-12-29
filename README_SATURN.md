@@ -99,6 +99,7 @@ default output `dist/saturn/`. The builder copies Track 2 into the output folder
 ### Options
 - `--logo` picks the title logo as for the other versions (`no-red-puyos` default, `with-red-puyos`, `original`).
 - `--region` sets the `IP.BIN` region letters from `JTUBKAEL` (default: `JTUBKAEL`, region-free).
+- `--bot` enables the opt-in [Dual-SH2 in-game P1 bot](README_SATURN_BOT.md).
 - `--fast` overlays onto an existing output Track 1 instead of copying 606 MB.
 
 ### Generate the release patch
@@ -112,6 +113,7 @@ python3 make_ips.py --no-arcade --no-md --no-ps1 --out dist/patches
 The output folder contains `puyopuy2e-saturn.bps`, both patchers, the font license and `SHA256SUMS.txt`.
 
 - Use `--saturn PATH` for a BIN outside `saturn/`.
+- Add `--saturn-bot` to build a bot-enabled BPS patch (`puyopuy2e-saturn-bot.bps`).
 - Repeat `--logo` to build multiple variants. All Saturn release patches are region-free.
 - For multi-platform builds, `--roms-dir` sets the parent of `saturn/`. Use `--no-saturn` to skip Saturn.
 

@@ -248,7 +248,8 @@ def test_number_versions():
     assert vers == {'ps1': ('v1.1', True)}
     vers, _, new = release_of({'puyopuy2e-ps1.bps': b'P2'})
     assert vers == {'ps1': ('v1.1', False)} and not new
-    for name in ('src.bin', 'puyopuy2e-ps1.bin', 'puyopuy2e-ps1-jp.bps', 'puyopuy2e-ps1-v1.0-jp.bps', 'game.cue', 'puyopuy2.zip'):
+    for name in ('src.bin', 'puyopuy2e-ps1.bin', 'puyopuy2e-ps1-jp.bps', 'puyopuy2e-ps1-v1.0-jp.bps',
+                 'puyopuy2e-saturn-bot.bps', 'game.cue', 'puyopuy2.zip'):
         try:
             release_of({'puyopuy2e-ps1.bps': b'P', name: b'unrelated'})
             raise AssertionError('included ' + name)
@@ -465,8 +466,11 @@ def test_rom_ips():
         sat_bin = os.path.join(ROOT, 'saturn', make_puyopuy2e_saturn.ORIG_NAME)
         if os.path.exists(sat_bin) and '--no-saturn' not in sys.argv:   # the slow part; skip it when Saturn is untouched
             arts = make_ips.build_saturn_bps(sat_bin, td, [logo.DEFAULT_MODE])   # one mode: 606 MB each
-            assert len(arts) == 1
-            print('PASS Saturn Track 1 BPS round-trip (default logo mode)')
+            assert len(arts) == 1 and Path(arts[0]).name == 'puyopuy2e-saturn.bps'
+            bot_arts = make_ips.build_saturn_bps(sat_bin, td, [logo.DEFAULT_MODE], bot=True)
+            assert len(bot_arts) == 1 and Path(bot_arts[0]).name == 'puyopuy2e-saturn-bot.bps'
+            assert Path(arts[0]).read_bytes() != Path(bot_arts[0]).read_bytes()
+            print('PASS Saturn Track 1 BPS round-trip (standard + opt-in bot)')
 
 
 def main():

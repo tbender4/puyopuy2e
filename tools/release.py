@@ -47,7 +47,8 @@ def number_versions(dist, prev=None, vers=versions.VERSIONS):
         if f.name in (SUMS, make_ips.SPLEEN_FILE, 'patch.ps1', 'patch.sh'):
             continue
         m = PATCH_NAME.fullmatch(f.name)
-        if not m or not f.name.endswith(('.ips', '.bps', '-ips.zip')) or (m[1] == 'ps1' and m[4] != '.bps'):
+        if (not m or not f.name.endswith(('.ips', '.bps', '-ips.zip'))
+                or (m[1] == 'ps1' and m[4] != '.bps') or f.name.endswith('-bot.bps')):
             raise SystemExit(f'Unexpected release file: {f.name}')
         patches.setdefault(m[1], []).append((f, m[4]))
     versions = {}

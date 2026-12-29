@@ -13,7 +13,8 @@ sys.meta_path.insert(0, _BlockPIL())
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-import game_arts, gfx, logo, lz, saturn_arch, saturn_build, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui
+import game_arts, gfx, logo, lz, saturn_arch, saturn_bot, saturn_build, saturn_credits, saturn_cutscenes, saturn_iso, saturn_ui
+from saturn_sdk import gen_bindings, hawk as saturn_hawk, hooks as saturn_hooks, sat as saturn_sat, sh2_sim, toolchain as saturn_tc
 
 SATURN_BIN = os.path.join(ROOT, 'saturn', 'PUYO_PUYO_TSU____ (Track 1).bin')
 MD_ROM = os.path.join(ROOT, 'Puyo Puyo 2 (Japan) (v1.1).md')
@@ -256,126 +257,8 @@ def test_lzss_arch_and_vdp1_units():
 
 
 def _sim_sh2_text_put(code_bytes, base_pc, mem, r4_task, r5_code):
-    """Minimal exact SH-2 interpreter for the opcodes emitted by saturn_build.assemble_text_put."""
-    def u8(a): return mem.get(a, 0)
-    def s8(v): return v - 256 if v >= 128 else v
-    def s16(v): return v - 65536 if v >= 32768 else v
-    def r16(a):
-        assert a % 2 == 0, f'unaligned 16-bit read @ {a:#x}'
-        return (u8(a) << 8) | u8(a + 1)
-    def r32(a):
-        assert a % 4 == 0, f'unaligned 32-bit read @ {a:#x}'
-        return (r16(a) << 16) | r16(a + 2)
-    def w16(a, v):
-        assert a % 2 == 0, f'unaligned 16-bit write @ {a:#x}'
-        mem[a], mem[a + 1] = (v >> 8) & 0xFF, v & 0xFF
-    def w32(a, v):
-        assert a % 4 == 0, f'unaligned 32-bit write @ {a:#x}'
-        w16(a, (v >> 16) & 0xFFFF); w16(a + 2, v & 0xFFFF)
-
-    for i, b in enumerate(code_bytes):
-        mem[base_pc + i] = b
-    regs = [0xDEAD0000 + i for i in range(16)]
-    regs[4], regs[5] = r4_task, r5_code
-    sentinel_pr = 0x06011794
-    pr = sentinel_pr
-    saved_callee = regs[8:]
-    t_bit = 0
-    pc = base_pc
-
-    def step(cur_pc):
-        nonlocal t_bit
-        op = r16(cur_pc)
-        hi = (op >> 12) & 0xF
-        n = (op >> 8) & 0xF
-        m = (op >> 4) & 0xF
-        lo = op & 0xF
-        nxt = cur_pc + 2
-        delay_target = None
-        if op == 0x000B:  # rts
-            delay_target = pr
-        elif hi == 0xE:  # mov #imm, Rn
-            regs[n] = s8(op & 0xFF) & 0xFFFFFFFF
-        elif hi == 0x7:  # add #imm, Rn
-            regs[n] = (regs[n] + s8(op & 0xFF)) & 0xFFFFFFFF
-        elif hi == 0x9:  # mov.w @(disp, PC), Rn
-            regs[n] = s16(r16(cur_pc + 4 + (op & 0xFF) * 2)) & 0xFFFFFFFF
-        elif hi == 0xD:  # mov.l @(disp, PC), Rn
-            regs[n] = r32(((cur_pc + 4) & ~3) + (op & 0xFF) * 4)
-        elif hi == 0xA:  # bra disp
-            d = op & 0xFFF
-            if d >= 0x800: d -= 0x1000
-            delay_target = cur_pc + 4 + d * 2
-        elif (op & 0xFF00) == 0x8500:  # mov.w @(disp, Rm), R0
-            regs[0] = s16(r16((regs[m] + lo * 2) & 0xFFFFFFFF)) & 0xFFFFFFFF
-        elif (op & 0xFF00) == 0x8100:  # mov.w R0, @(disp, Rn)
-            w16((regs[m] + lo * 2) & 0xFFFFFFFF, regs[0])
-        elif (op & 0xFF00) == 0x8900:  # bt
-            if t_bit: nxt = cur_pc + 4 + s8(op & 0xFF) * 2
-        elif (op & 0xFF00) == 0x8B00:  # bf
-            if not t_bit: nxt = cur_pc + 4 + s8(op & 0xFF) * 2
-        elif (op & 0xFF00) == 0x8D00:  # bt/s
-            if t_bit: delay_target = cur_pc + 4 + s8(op & 0xFF) * 2
-        elif (op & 0xFF00) == 0x8F00:  # bf/s
-            if not t_bit: delay_target = cur_pc + 4 + s8(op & 0xFF) * 2
-        elif (op & 0xFF00) == 0xC900:  # and #imm, R0
-            regs[0] &= (op & 0xFF)
-        elif hi == 0x6 and lo == 0x0:  # mov.b @Rm, Rn
-            regs[n] = s8(u8(regs[m])) & 0xFFFFFFFF
-        elif hi == 0x6 and lo == 0x3:  # mov Rm, Rn
-            regs[n] = regs[m]
-        elif hi == 0x6 and lo == 0x4:  # mov.b @Rm+, Rn
-            regs[n] = s8(u8(regs[m])) & 0xFFFFFFFF
-            if n != m: regs[m] = (regs[m] + 1) & 0xFFFFFFFF
-        elif hi == 0x6 and lo == 0xC:  # extu.b Rm, Rn
-            regs[n] = regs[m] & 0xFF
-        elif hi == 0x6 and lo == 0xD:  # extu.w Rm, Rn
-            regs[n] = regs[m] & 0xFFFF
-        elif hi == 0x3 and lo == 0x0:  # cmp/eq Rm, Rn
-            t_bit = 1 if regs[n] == regs[m] else 0
-        elif hi == 0x3 and lo == 0x2:  # cmp/hs Rm, Rn
-            t_bit = 1 if (regs[n] & 0xFFFFFFFF) >= (regs[m] & 0xFFFFFFFF) else 0
-        elif hi == 0x3 and lo == 0xC:  # add Rm, Rn
-            regs[n] = (regs[n] + regs[m]) & 0xFFFFFFFF
-        elif hi == 0x2 and lo == 0x1:  # mov.w Rm, @Rn
-            w16(regs[n], regs[m])
-        elif hi == 0x2 and lo == 0x2:  # mov.l Rm, @Rn
-            w32(regs[n], regs[m])
-        elif hi == 0x2 and lo == 0x8:  # tst Rm, Rn
-            t_bit = 1 if (regs[n] & regs[m]) == 0 else 0
-        elif hi == 0x2 and lo == 0x9:  # and Rm, Rn
-            regs[n] &= regs[m]
-        elif hi == 0x0 and lo == 0x5:  # mov.w Rm, @(r0, Rn)
-            w16((regs[0] + regs[n]) & 0xFFFFFFFF, regs[m])
-        elif hi == 0x0 and lo == 0xD:  # mov.w @(r0, Rm), Rn
-            regs[n] = s16(r16((regs[0] + regs[m]) & 0xFFFFFFFF)) & 0xFFFFFFFF
-        elif hi == 0x0 and lo == 0xE:  # mov.l @(r0, Rm), Rn
-            regs[n] = r32((regs[0] + regs[m]) & 0xFFFFFFFF)
-        elif hi == 0x4 and (op & 0xFF) == 0x00:  # shll Rn
-            t_bit = (regs[n] >> 31) & 1; regs[n] = (regs[n] << 1) & 0xFFFFFFFF
-        elif hi == 0x4 and (op & 0xFF) == 0x08:  # shll2 Rn
-            regs[n] = (regs[n] << 2) & 0xFFFFFFFF
-        elif hi == 0x4 and (op & 0xFF) == 0x09:  # shlr2 Rn
-            regs[n] = (regs[n] >> 2) & 0xFFFFFFFF
-        elif hi == 0x4 and (op & 0xFF) == 0x19:  # shlr8 Rn
-            regs[n] = (regs[n] >> 8) & 0xFFFFFFFF
-        elif hi == 0x4 and (op & 0xFF) == 0x10:  # dt Rn
-            regs[n] = (regs[n] - 1) & 0xFFFFFFFF; t_bit = 1 if regs[n] == 0 else 0
-        else:
-            raise AssertionError(f'unexpected SH-2 opcode {op:#06x} @ {cur_pc:#x}')
-        return nxt, delay_target
-
-    for _ in range(2000):
-        nxt, dtgt = step(pc)
-        if dtgt is not None:
-            step(pc + 2)  # execute delay slot
-            pc = dtgt
-            if pc == sentinel_pr:
-                assert regs[8:] == saved_callee and pr == sentinel_pr
-                return
-        else:
-            pc = nxt
-    raise AssertionError('SH-2 simulation did not return')
+    """Run saturn_build.assemble_text_put through the shared SH-2 simulator."""
+    sh2_sim.run_sh2(code_bytes, base_pc, mem=mem, regs={4: r4_task, 5: r5_code}, sentinel_pr=0x06011794)
 
 
 def test_sh2_text_put_sim():
@@ -435,8 +318,7 @@ def test_sh2_skit_hook():
     targets = (0x1111, 0x2222, 0x3333)
 
     def run(mode, marked=True):
-        mem = {base + i: b for i, b in enumerate(code)}
-        mem[saturn_build.STORY_VALUE] = mode
+        mem = {saturn_build.STORY_VALUE: mode}
         scr = saturn_build.SKIT_SCRIPT
         if marked:
             mem[scr + 5] = 0x02
@@ -444,68 +326,9 @@ def test_sh2_skit_hook():
             tramp = bytes([0x02, 0x99, 0x99]) + b''.join(struct.pack('<H', t) for t in targets) + saturn_cutscenes.SUBTITLE_MARK
             for i, b in enumerate(tramp):
                 mem[scr + tramp_off + i] = b
-        r = [0] * 16
-        r[15] = 0x060F0000
-        pr, t, pc = 0xDEAD0000, 0, base
-        r32 = lambda a: struct.unpack('>I', bytes(mem.get(a + i, 0) for i in range(4)))[0]
-        w32 = lambda a, v: [mem.__setitem__(a + i, b) for i, b in enumerate(struct.pack('>I', v & 0xFFFFFFFF))]
-        s8 = lambda v: v - 256 if v >= 128 else v
-        for _ in range(200):
-            op = (mem.get(pc, 0) << 8) | mem.get(pc + 1, 0)
-            nxt = pc + 2
-            hi = op >> 12
-            if op == 0x0009:
-                pass
-            elif op == 0x4F22:
-                r[15] -= 4; w32(r[15], pr)
-            elif op == 0x4F26:
-                pr = r32(r[15]); r[15] += 4
-            elif op == 0x2F06:
-                r[15] -= 4; w32(r[15], r[0])
-            elif op == 0x60F6:
-                r[0] = r32(r[15]); r[15] += 4
-            elif op == 0x410B:  # jsr @r1 (mock loader: sets r0=0x42, returns via delay slot nop)
-                r[0] = 0x42; nxt += 2
-            elif op == 0x000B:  # rts
-                assert pr == 0xDEAD0000 and r[0] == 0x42
-                return (mem.get(scr + tramp_off + 1, 0) | (mem.get(scr + tramp_off + 2, 0) << 8)) if marked else None
-            elif hi == 0xD:
-                r[(op >> 8) & 0xF] = r32(((pc & ~3) + 4) + (op & 0xFF) * 4)
-            elif hi == 0xE:
-                r[(op >> 8) & 0xF] = s8(op & 0xFF) & 0xFFFFFFFF
-            elif hi == 0x7:
-                r[(op >> 8) & 0xF] = (r[(op >> 8) & 0xF] + s8(op & 0xFF)) & 0xFFFFFFFF
-            elif (op >> 8) == 0x84:
-                r[0] = s8(mem.get(r[(op >> 4) & 0xF] + (op & 0xF), 0)) & 0xFFFFFFFF
-            elif (op >> 8) == 0x80:
-                mem[r[(op >> 4) & 0xF] + (op & 0xF)] = r[0] & 0xFF
-            elif (op >> 8) == 0x88:
-                t = int((r[0] & 0xFFFFFFFF) == (s8(op & 0xFF) & 0xFFFFFFFF))
-            elif (op >> 8) in (0x89, 0x8B):
-                if ((op >> 8) == 0x89 and t) or ((op >> 8) == 0x8B and not t):
-                    nxt = pc + 4 + s8(op & 0xFF) * 2
-            elif hi == 0x6 and (op & 0xF) == 0:
-                r[(op >> 8) & 0xF] = s8(mem.get(r[(op >> 4) & 0xF], 0)) & 0xFFFFFFFF
-            elif hi == 0x6 and (op & 0xF) == 3:
-                r[(op >> 8) & 0xF] = r[(op >> 4) & 0xF]
-            elif hi == 0x6 and (op & 0xF) == 0xC:
-                r[(op >> 8) & 0xF] = r[(op >> 4) & 0xF] & 0xFF
-            elif op == 0x4018:
-                r[0] = (r[0] << 8) & 0xFFFFFFFF
-            elif op == 0x4000:
-                r[0] = (r[0] << 1) & 0xFFFFFFFF
-            elif hi == 0x2 and (op & 0xF) == 0xB:
-                r[(op >> 8) & 0xF] |= r[(op >> 4) & 0xF]
-            elif hi == 0x3 and (op & 0xF) == 0xC:
-                r[(op >> 8) & 0xF] = (r[(op >> 8) & 0xF] + r[(op >> 4) & 0xF]) & 0xFFFFFFFF
-            elif hi == 0x3 and (op & 0xF) == 0x6:
-                t = int(r[(op >> 8) & 0xF] > r[(op >> 4) & 0xF])
-            elif hi == 0x0 and (op & 0xF) == 0xC:
-                r[(op >> 8) & 0xF] = s8(mem.get(r[0] + r[(op >> 4) & 0xF], 0)) & 0xFFFFFFFF
-            else:
-                raise AssertionError(f'unhandled SH-2 op {op:04x} at {pc:#x}')
-            pc = nxt
-        raise AssertionError('skit_hook did not return')
+        res = sh2_sim.run_sh2(code, base, mem=mem, mocks={saturn_build.SKIT_LOAD: lambda m, r: 0x42})
+        assert res['regs'][0] == 0x42
+        return (mem.get(scr + tramp_off + 1, 0) | (mem.get(scr + tramp_off + 2, 0) << 8)) if marked else None
 
     assert run(0) == 0x9999 and run(1) == targets[0] and run(2) == targets[1] and run(3) == targets[2]
     assert run(1, marked=False) is None
@@ -517,74 +340,22 @@ def test_sh2_subtitle_sprite_hook():
     base = saturn_build.RAM_BASE + saturn_build.SUBTITLE_SPRITE_AT
     code = saturn_build.subtitle_sprite_hook(base)
     assert saturn_build.SUBTITLE_SPRITE_AT + len(code) <= saturn_build.TUT_SCRIPT_AT
-    s8 = lambda v: v - 256 if v >= 128 else v
     s16 = lambda v: v - 65536 if v >= 32768 else v
 
     def run(prio, x, y, w, h, scale_x=0x00010000, cx1=0, cx2=0):
-        mem = {base + i: b for i, b in enumerate(code)}
+        mem = {}
         r15, param = 0x060FF000, 0x060F0000
         def w16(a, v): mem[a], mem[a + 1] = (v >> 8) & 0xFF, v & 0xFF
         def w32(a, v):
             for i in range(4):
                 mem[a + i] = (v >> (24 - 8 * i)) & 0xFF
         def r16(a): return (mem.get(a, 0) << 8) | mem.get(a + 1, 0)
-        def r32(a): return (r16(a) << 16) | r16(a + 2)
         w32(r15 + 0x14, param); w32(r15 + 0x08, w); w32(r15 + 0x04, h)
         w16(param + 2, x & 0xFFFF); w16(param + 4, y & 0xFFFF); w32(param + 8, scale_x)
         mem[param + 0x11] = prio
         w32(0x060D3320, cx1 & 0xFFFFFFFF); w32(0x060D3338, cx2 & 0xFFFFFFFF)
-        r, t, pc = [0] * 16, 0, base
-        r[15] = r15
-
-        def step(at):
-            nonlocal t
-            op = r16(at)
-            hi, rn, rm = op >> 12, (op >> 8) & 0xF, (op >> 4) & 0xF
-            nxt = at + 2
-            if op == 0x0009:
-                pass
-            elif hi == 0xD:
-                r[rn] = r32(((at & ~3) + 4) + (op & 0xFF) * 4)
-            elif hi == 0xE:
-                r[rn] = s8(op & 0xFF) & 0xFFFFFFFF
-            elif hi == 0x7:
-                r[rn] = (r[rn] + s8(op & 0xFF)) & 0xFFFFFFFF
-            elif hi == 0x5:
-                r[rn] = r32(r[rm] + (op & 0xF) * 4)
-            elif hi == 0x0 and (op & 0xF) == 0xC:
-                r[rn] = s8(mem.get(r[0] + r[rm], 0)) & 0xFFFFFFFF
-            elif (op >> 8) == 0x88:
-                t = int((r[0] & 0xFFFFFFFF) == (s8(op & 0xFF) & 0xFFFFFFFF))
-            elif (op >> 8) in (0x89, 0x8B):
-                if ((op >> 8) == 0x89 and t) or ((op >> 8) == 0x8B and not t):
-                    nxt = at + 4 + s8(op & 0xFF) * 2
-            elif hi == 0x6 and (op & 0xF) == 2:
-                r[rn] = r32(r[rm])
-            elif hi == 0x3 and (op & 0xF) == 0xC:
-                r[rn] = (r[rn] + r[rm]) & 0xFFFFFFFF
-            elif hi == 0x3 and (op & 0xF) == 8:
-                r[rn] = (r[rn] - r[rm]) & 0xFFFFFFFF
-            elif hi == 0x4 and (op & 0xFF) == 0x29:
-                r[rn] = (r[rn] >> 16) & 0xFFFF
-            elif (op >> 8) == 0x85:
-                r[0] = s16(r16(r[rm] + (op & 0xF) * 2)) & 0xFFFFFFFF
-            elif hi == 0x2 and (op & 0xF) == 1:
-                w16(r[rn], r[rm])
-            elif (op >> 8) == 0x81:
-                w16(r[rm] + (op & 0xF) * 2, r[0])
-            elif hi == 0x4 and (op & 0xFF) == 0x2B:
-                target = r[rn]
-                step(at + 2)                        # delay slot
-                return target, True
-            else:
-                raise AssertionError(f'unhandled SH-2 op {op:04x} at {at:#x}')
-            return nxt, False
-
-        for _ in range(100):
-            pc, jumped = step(pc)
-            if jumped:
-                return pc, r[4], tuple(s16(r16(0x0607B480 + 2 * i)) for i in range(4))
-        raise AssertionError('subtitle_sprite_hook did not jump')
+        res = sh2_sim.run_sh2(code, base, mem=mem, regs={15: r15})
+        return res['dest'], res['regs'][4], tuple(s16(r16(0x0607B480 + 2 * i)) for i in range(4))
 
     # 1. Normal sprite (prio != 7): reproduces r4 = *cx1 + *cx2 and returns to 0x060544A4
     dest, r4, _ = run(prio=4, x=160, y=218, w=152, h=14, cx1=0x00100000, cx2=0x00050000)
@@ -983,6 +754,10 @@ def test_real_disc():
                 s_off = struct.unpack_from('>I', prog0, t + 8 * (4 + k) + 4)[0] - saturn_build.RAM_BASE
                 assert prog0[s_off:s_off + len(want_s)] == want_s
         hp_new = saturn_arch.unpack_hpuyodt(repl['H_PUYODT.BIN'])
+        assert len(repl['H_PUYODT.BIN']) == len(saturn_arch.pack_hpuyodt(hp_new))  # default build omits bot tail
+        for lit_ram, orig in (saturn_bot.LIT_BOOT_LOAD, saturn_bot.LIT_CARD_SFX,
+                              saturn_bot.LIT_ATTRACT_BGM, saturn_bot.LIT_IS_CPU):
+            assert struct.unpack_from('>I', prog0, lit_ram - saturn_build.RAM_BASE)[0] == orig
         hp_t51, hp_m52 = hp_new['chunks'][51], hp_new['chunks'][52]
         for k, icon in enumerate((*menu_credits.ICONS, menu_credits.DOT)):
             want_t = bytearray(32)
@@ -990,7 +765,26 @@ def test_real_disc():
             assert hp_t51[(1 + k) * 32:(2 + k) * 32] == want_t
         assert any(hp_t51[75 * 32:79 * 32])
         assert not any(1 <= struct.unpack_from('>H', hp_m52, i)[0] <= 4 for i in range(0, len(hp_m52), 2))
-    print('PASS Milestone A+B+C Saturn build (3/3 logo modes, SH-2 text/12 tuts, 23 H_PUYODT UIs, START!, caps)')
+
+    # Opt-in bot build: appends puyo_bot.bin, patches the 4 hook literals, and appends "b" to OPTION version
+    repl_std = saturn_build.build(SATURN_BIN, logo_mode=logo.DEFAULT_MODE, bot=False)
+    repl_bot = saturn_build.build(SATURN_BIN, logo_mode=logo.DEFAULT_MODE, bot=True)
+    blob, meta = saturn_bot.load_bot_payload()
+    assert len(repl_bot['H_PUYODT.BIN']) <= saturn_bot.HPUYODT_MAX_SIZE
+    assert repl_bot['H_PUYODT.BIN'].endswith(blob)
+    assert struct.unpack_from('>I', repl_bot['0'], saturn_bot.LIT_CARD_SFX[0] - saturn_build.RAM_BASE)[0] == meta['entries']['bot_on_card_confirm']
+    for lit_ram, orig in (saturn_bot.LIT_BOOT_LOAD, saturn_bot.LIT_ATTRACT_BGM, saturn_bot.LIT_IS_CPU):
+        patched = struct.unpack_from('>I', repl_bot['0'], lit_ram - saturn_build.RAM_BASE)[0]
+        assert saturn_build.RAM_BASE + saturn_build.TUT_SCRIPT_AT <= patched < saturn_build.RAM_BASE + saturn_build.TUT_SCRIPT_END and patched != orig
+    want_bot_ver = (versions.VERSIONS['saturn'] + 'b').upper().replace('.', '{').encode('ascii') + b'\0'
+    for tail in saturn_build.CREDIT_TAILS:
+        t = tail - saturn_build.RAM_BASE
+        s_off = struct.unpack_from('>I', repl_bot['0'], t + 8 * 4 + 4)[0] - saturn_build.RAM_BASE
+        assert repl_bot['0'][s_off:s_off + len(want_bot_ver)] == want_bot_ver
+    for name in repl_std:
+        if name not in ('0', 'H_PUYODT.BIN'):
+            assert repl_bot[name] == repl_std[name]
+    print('PASS Milestone A+B+C Saturn build (3/3 logo modes, SH-2 text/12 tuts, 23 H_PUYODT UIs, START!, opt-in bot)')
 
 
 def test_ip_region():
@@ -1070,6 +864,193 @@ def test_ip_region():
     print('PASS Saturn IP.BIN region-free patching and relocation')
 
 
+def test_saturn_bot_units():
+    # SDK bindings must stay in sync with symbols.json, and VERSIONS['saturn'] must not hardcode a 'b' suffix
+    import versions
+    assert not versions.VERSIONS['saturn'].lower().endswith('b'), versions.VERSIONS['saturn']
+    assert gen_bindings.sync(check_only=True) == 0
+
+    blob, meta = saturn_bot.load_bot_payload()
+    assert meta['load_addr'] == 0x060D8030
+    assert len(blob) == meta['bin_size'] and len(blob) % 4 == 0
+    assert meta['bss_start'] % 4 == 0 and meta['bss_size'] % 4 == 0
+    assert meta['total_ram'] <= 0x6FD0, f'bot RAM too large: {meta["total_ram"]}'
+    ent = meta['entries']
+    for name in ('bot_on_card_confirm', 'bot_on_attract', 'bot_on_pair_input'):
+        assert meta['load_addr'] <= ent[name] < meta['load_addr'] + meta['bin_size']
+    assert meta['bss_start'] <= ent['g_master'] < meta['bss_start'] + meta['bss_size']
+
+    # Verify hook assembly and literal patching on a synthetic /0;1 + H_PUYODT.BIN
+    prog = bytearray(0x78000)
+    for lit_ram, orig in (saturn_bot.LIT_BOOT_LOAD, saturn_bot.LIT_CARD_SFX,
+                          saturn_bot.LIT_ATTRACT_BGM, saturn_bot.LIT_IS_CPU):
+        struct.pack_into('>I', prog, lit_ram - saturn_bot.RAM_BASE, orig)
+    hp_in = b'\x00\x00\x00\x04' + b'\xAA' * 100
+    hp_out = saturn_bot.apply(prog, hp_in, 0x00C500, saturn_build.TUT_SCRIPT_END)
+    assert len(hp_out) == len(hp_in) + len(blob) and hp_out.endswith(blob)
+    assert struct.unpack_from('>I', prog, saturn_bot.LIT_CARD_SFX[0] - saturn_bot.RAM_BASE)[0] == ent['bot_on_card_confirm']
+    for lit_ram, orig in (saturn_bot.LIT_BOOT_LOAD, saturn_bot.LIT_ATTRACT_BGM, saturn_bot.LIT_IS_CPU):
+        patched = struct.unpack_from('>I', prog, lit_ram - saturn_bot.RAM_BASE)[0]
+        assert 0x06014500 <= patched < saturn_bot.RAM_BASE + saturn_build.TUT_SCRIPT_END and patched != orig
+
+    # Behavioral SH-2 simulation of boot_stub, attract_stub, and pair_stub via unified sh2_sim
+    sim_meta = {
+        'load_addr': 0x060D8030, 'bin_size': 12, 'bss_start': 0x060D803C, 'bss_size': 8,
+        'entries': {'bot_on_card_confirm': 0x060D8040, 'bot_on_attract': 0x060D8050, 'bot_on_pair_input': 0x060D8060},
+    }
+    stubs, addrs = saturn_bot.assemble_hooks(0x06014500, 0x00221000, sim_meta)
+
+    def smpc_sf_read(mem, a):
+        v = mem.get(a, 0)
+        if v == 1:
+            mem[a] = 0  # SMPC clears SF after 1 poll
+        return v
+
+    mmio_r = {saturn_bot.SMPC_SF_ADDR: smpc_sf_read}
+    mmio_w = {saturn_bot.SMPC_COMREG_ADDR: lambda mem, a, v, calls: calls.append(('SMPC', v))}
+
+    # 1) boot_stub: file_load -> SSHOFF -> copy payload -> zero BSS -> CCR=0x11
+    src_bytes = b'\x11\x22\x33\x44\x55\x66\x77\x88\x99\xAA\xBB\xCC'
+    init_boot = {0x00221000 + i: b for i, b in enumerate(src_bytes)}
+    init_boot.update({0x060D803C + i: 0xFF for i in range(8)})
+    init_boot[saturn_bot.SMPC_SF_ADDR] = 1
+    bres = sh2_sim.run_sh2(stubs, 0x06014500, start_pc=addrs['boot'], mem=init_boot, regs={4: 0}, mmio_read=mmio_r, mmio_write=mmio_w)
+    assert bres['calls'] == [(saturn_bot.LIT_BOOT_LOAD[1], 0), ('SMPC', 3)]
+    assert bytes(bres['mem'][0x060D8030 + i] for i in range(12)) == src_bytes
+    assert bytes(bres['mem'][0x060D803C + i] for i in range(8)) == b'\x00' * 8
+    assert bres['mem'][saturn_bot.CCR_ADDR] == 0x11
+
+    # 2) attract_stub: calls bot_on_attract, then tail-jumps to bgm_stop
+    ares = sh2_sim.run_sh2(stubs, 0x06014500, start_pc=addrs['attract'], regs={4: 0})
+    assert ares['calls'] == [(0x060D8050, 0), ('TAIL', saturn_bot.LIT_ATTRACT_BGM[1])]
+
+    # 3) pair_stub: CPU task (r0=1) skips bot_on_pair_input; human task (r0=0) calls it with r4 preserved & returns 0
+    cres = sh2_sim.run_sh2(stubs, 0x06014500, start_pc=addrs['pair'], regs={4: 0x06089900},
+                           mocks={saturn_bot.LIT_IS_CPU[1]: lambda m, r: 1})
+    assert cres['regs'][0] == 1 and cres['calls'] == [(saturn_bot.LIT_IS_CPU[1], 0x06089900)]
+    hres = sh2_sim.run_sh2(stubs, 0x06014500, start_pc=addrs['pair'], regs={4: 0x06089900}, mocks={
+        saturn_bot.LIT_IS_CPU[1]: lambda m, r: 0,
+        0x060D8060: lambda m, r: 0x12345678,  # clobbered r0 must be overwritten with 0
+    })
+    assert hres['regs'][0] == 0 and hres['calls'] == [(saturn_bot.LIT_IS_CPU[1], 0x06089900), (0x060D8060, 0x06089900)]
+
+    # 4) Verify every hook site in symbols.json against real JP /0;1 (exact loader count)
+    if os.path.isfile(SATURN_BIN):
+        syms = gen_bindings.load_symbols()
+        with open(SATURN_BIN, 'rb') as f:
+            real_prog = saturn_iso.read_iso_file(f, '0', saturn_iso.parse_iso(f))
+        for name, info in syms['hook_sites'].items():
+            saturn_hooks.verify_literal_hook(
+                real_prog, int(info['lit_addr'], 16), int(info['expected'], 16),
+                expected_loaders=info['expected_loaders'],
+            )
+    print(f'PASS Saturn Dual-SH2 bot payload ({len(blob)} B + {meta["bss_size"]} B BSS), 6 verified hook sites & unified sh2_sim')
+
+
+def test_saturn_sdk_units():
+    # 1) sh2_sim negative checks: missing PR save around JSR, stack imbalance, callee clobber, unaligned access
+    bad_pr = saturn_hooks._sh2(0x06014000, [('L', 3, 'fn'), 0x430B, 0x0009, 0x000B, 0x0009], {'fn': 0x06040000})
+    bad_sp = saturn_hooks._sh2(0x06014000, [0x7FFC, 0x000B, 0x0009], {})
+    bad_r8 = saturn_hooks._sh2(0x06014000, [0xE801, 0x000B, 0x0009], {})
+    bad_al = saturn_hooks._sh2(0x06014000, [0xE101, 0x6012, 0x000B, 0x0009], {})
+    for label, blob in (('missing PR save', bad_pr), ('stack imbalance', bad_sp),
+                        ('callee clobber', bad_r8), ('unaligned r32', bad_al)):
+        try:
+            sh2_sim.run_sh2(blob, 0x06014000)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(f'sh2_sim failed to catch {label}')
+
+    # 2) hooks.verify_literal_hook: exact loader count rejects 2-caller literal when 1 expected, catches OOB/unaligned
+    syn = bytearray(0x40)
+    # Two mov.l @(disp, PC), r1 at +0x00 and +0x02 loading literal at +0x08 (disp=1 for both!)
+    struct.pack_into('>HHI', syn, 0x00, 0xD101, 0xD201, 0)
+    struct.pack_into('>I', syn, 0x08, 0x06046D00)
+    assert len(saturn_hooks.verify_literal_hook(syn, 0x06008008, 0x06046D00, expected_loaders=2)) == 2
+    for bad_call in (
+        lambda: saturn_hooks.verify_literal_hook(syn, 0x06008008, 0x06046D00, expected_loaders=1),
+        lambda: saturn_hooks.verify_literal_hook(syn, 0x0600800A, 0x06046D00, expected_loaders=1),
+        lambda: saturn_hooks.verify_literal_hook(syn, 0x06007FFC, 0x06046D00, expected_loaders=1),
+    ):
+        try:
+            bad_call()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('verify_literal_hook failed to reject invalid hook site')
+
+    # 3) toolchain ELF ISA flag & SH-4 mnemonic checks
+    def _mk_elf(isa, mach=42):
+        h = bytearray(52)
+        h[:6] = b'\x7fELF\x01\x02'
+        struct.pack_into('>H', h, 18, mach)
+        struct.pack_into('>I', h, 36, isa)
+        return bytes(h)
+    assert saturn_tc.check_elf_is_sh2(_mk_elf(2)) == 2
+    for bad_elf in (_mk_elf(9), _mk_elf(3), _mk_elf(2, mach=8)):
+        try:
+            saturn_tc.check_elf_is_sh2(bad_elf)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('check_elf_is_sh2 accepted non-SH2 ELF')
+    assert saturn_tc.check_no_sh4_opcodes(' 60d8030: 40 0c  shad r0,r0\n 60d8032: f0 00  fadd fr0,fr0\n')
+    assert not saturn_tc.check_no_sh4_opcodes(' 60d8030: 60 12  mov.l @r1,r0\n 60d8032: 00 0b  rts\n')
+
+    # 4) hawk tag validation, dump spec mapping, and UTF-8 Lua string encoding
+    for bad_tag in ("a'b", 'a*b', '../x', ''):
+        try:
+            saturn_hawk._validate_tag(bad_tag)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f'_validate_tag accepted {bad_tag!r}')
+    assert saturn_hawk._resolve_dump_spec('avi', '/out')[0] == 'ffmpeg'
+    assert saturn_hawk._resolve_dump_spec('avi', '/out')[2].endswith('av.avi')
+    assert saturn_hawk._resolve_dump_spec('wav', '/out')[0] == 'wave'
+    assert saturn_hawk._resolve_dump_spec('wav', '/out')[2].endswith('av.wav')
+    assert saturn_hawk._resolve_dump_spec('nut', '/out')[0] == 'nut'
+    assert saturn_hawk._resolve_dump_spec('nut', '/out')[2].endswith('av_0000.nut')
+    lua_lit = saturn_hawk._lua_str("C:/Users/Jos\u00e9/O'Brien/")
+    assert '\\u' not in lua_lit and 'Jos\u00e9' in lua_lit and "O'Brien" in lua_lit
+    old_bh = os.environ.get('BIZHAWK_DIR')
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            fake_exe = os.path.join(td, 'EmuHawk.exe')
+            open(fake_exe, 'wb').close()
+            os.environ['BIZHAWK_DIR'] = td
+            assert saturn_hawk._resolve_hawk() == (os.path.abspath(td), os.path.abspath(fake_exe))
+            # _build_cfg works with no config.ini and when overlaying an existing config.ini
+            cfg_empty = saturn_hawk._build_cfg(td, os.path.join(td, 'sram'))
+            assert cfg_empty['SoundEnabled'] is False and cfg_empty['VSync'] is False
+            paths = cfg_empty['PathEntries']['Paths']
+            assert any(p['Type'] == 'Firmware' and p['System'] == 'Global_NULL' for p in paths)
+            assert any(p['Type'] == 'Save RAM' and p['System'] == 'SAT' and p['Path'].endswith('/sram') for p in paths)
+            os.environ['BIZHAWK_DIR'] = os.path.join(td, 'missing')
+            try:
+                saturn_hawk._resolve_hawk()
+                raise AssertionError('accepted missing BIZHAWK_DIR')
+            except SystemExit:
+                pass
+    finally:
+        if old_bh is None:
+            os.environ.pop('BIZHAWK_DIR', None)
+        else:
+            os.environ['BIZHAWK_DIR'] = old_bh
+
+    # 5) sat._parse_esb_voice1_layers reads PCM8B & SA[19:16] from byte +3 (not +2)
+    esb = bytearray(64)
+    struct.pack_into('>H', esb, 10, 16)  # v1_off = 16
+    esb[18] = 0                          # 1 layer
+    esb[20], esb[21] = 0x30, 0x30        # note lo/hi
+    esb[22], esb[23] = 0x00, 0x13        # PCM8B=1 (0x10), SA[19:16]=3 -> SA hi = 0x30000
+    struct.pack_into('>HHH', esb, 24, 0x1234, 0, 500)
+    ly = saturn_sat._parse_esb_voice1_layers(bytes(esb))[0]
+    assert ly['pcm8'] is True and ly['sa'] == 0x31234 and ly['lea'] == 500
+    print('PASS Saturn SDK unit & negative checks (sh2_sim, hooks, ELF/SH-4, hawk, ESB)')
+
+
 if __name__ == '__main__':
     test_mode1_and_iso_patcher()
     test_ip_region()
@@ -1077,6 +1058,8 @@ if __name__ == '__main__':
     test_sh2_text_put_sim()
     test_sh2_skit_hook()
     test_sh2_subtitle_sprite_hook()
+    test_saturn_bot_units()
+    test_saturn_sdk_units()
     test_saturn_ui_units()
     test_game_arts()
     test_real_disc()
