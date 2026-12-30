@@ -6,8 +6,8 @@
  * 8 KB (0x801FE000..0x80200000) for the game stack (verified low-water 0x801FFB20).
  *
  * .text.hot is checked <= 4,096 B so hot search routines stay 100% R3000A I-cache resident.
- * .scratch  is mapped to 0x1F800000 (1 KB zero-wait-state CPU Scratchpad SRAM), leaving
- *           the top ~384 B (0x1F800280..0x1F8003F8) for the temporary Scratchpad stack.
+ * .scratch  is mapped to 0x1F800000 (1 KB zero-wait-state CPU Scratchpad SRAM) for hot search
+ *           buffers; $sp stays on Main RAM so hardware IRQs cannot overwrite Scratchpad data.
  */
 OUTPUT_FORMAT("elf32-tradlittlemips")
 OUTPUT_ARCH(mips)

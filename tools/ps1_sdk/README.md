@@ -45,13 +45,13 @@ py tools/ps1_sdk/check.py --full --e2e
 | `include/puyo2_ps1.h` | Typed `PuyoPairTask` / `PuyoPlayerTask` structs with `_Static_assert` offset checks, config-safe pad bits, `puyo_read_board()`. |
 | `memmap.ld` | Canonical Main RAM (`0x801F4000`, capped at `0xA000` below 8 KB stack guard) + `.text.hot` (`<= 4 KB`) + `.scratch` (`0x1F800000`, `<= 1 KB`). |
 | `toolchain.py` | Auto-detects native `mipsel-none-elf-*` / `mipsel-linux-gnu-*` or pinned `ps1-mips-sdk:24.04` Docker image; enforces strict `EF_MIPS_ARCH_1`, 0 PIC, 0 MIPS-II+/FPU ops, 0 undefs, `.text.hot <= 4096 B`, `.scratch <= 1024 B`. |
-| `hooks.py` | Wraps `tools/ps1_mips.py` with verified `jal` patching and caller xref lookup. |
+| `hooks.py` | Wraps `tools/ps1_mips.py` with verified `jal` patching for `SLPS_005.30`. |
 | `mips_sim.py` | Pure-stdlib MIPS-I R3000A behavioral simulator for `test_ps1.py` (alignment, load-delay hazards, branch delay slots, O32 ABI, BIOS `A(0x44)` `FlushCache`). |
 | `psx.py` | RE & asset inspection CLI (`ls`, `disasm`, `xrefs`, `strings`, `archive`, `audio`, `memmap`). |
-| `hawk.py` | Self-contained BizHawk (Nymashock) + PCSX-Redux CLI runner (isolated per-tag blank PSX memory card, outputs to `dist/ps1_e2e/`). |
-| `lua/drive.lua` | Fail-fast BizHawk frame/input/screenshot/error driver used by `hawk.py`. |
+| `hawk.py` | Thin PS1 wrapper around `tools/bizhawk_sdk.py` (Nymashock) + PCSX-Redux CLI runner (isolated per-tag blank PSX memory card, outputs to `dist/ps1_e2e/`). |
+| `../bizhawk_drive.lua` | Shared fail-fast BizHawk frame/input/screenshot/error driver used by `hawk.py`. |
 | `lua/ps1_lib.lua` | Coroutine-based state-driven BizHawk test library (`wait_state`, `enter_1p_card`, `watch_battle`, dynamic `bot_state`). |
-| `e2e/*.lua` | Permanent PS1 E2E regression tests (`bot_normal`, `bot_practice`, `bot_tsuu`, `bot_human_off`). |
+| `e2e/*.lua` | Permanent PS1 E2E regression tests (`bot_normal`, `bot_practice`, `bot_tsuu`, `bot_human_off`, `bot_attract_off`). |
 
 ## Critical PlayStation 1 Hardware Invariants (Encoded in the SDK)
 

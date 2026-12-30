@@ -1,16 +1,17 @@
 """tools/ps1_bot.py - Installs the opt-in PlayStation 1 in-game P1 bot (hidden code: Up+Start on 3-card screen).
 
 Loads the precompiled little-endian MIPS-I R3000A bot binary (tools/ps1_bot/puyo_bot.bin) as
-\\PUYOBOT.BIN;1 in unused trailing Form 1 sectors (LBA 213630..), and installs five verified
-instruction hooks in SLPS_005.30 plus ~220 B of MIPS glue in the dead Japanese tutorial script
+\\PUYOBOT.BIN;1 in unused trailing Form 1 sectors (LBA 213630..), and installs six verified
+instruction hooks in SLPS_005.30 plus ~296 B of MIPS glue in the dead Japanese tutorial script
 region (0x8002C468..0x8002C884, 1,052 B freed once apply_text redirects TUT_REFS):
 
   1. 0x80057AB8 (boot cd_init):          calls cd_init(), file_load("PUYOBOT.BIN", 0x801F4000),
                                          zeroes BSS, calls BIOS FlushCache() A(0x44).
   2. 0x80050150 (3-card confirm SFX):    direct jal bot_on_card_confirm (Up+Start on CARD_SET==0 -> bot on + SFX 0x7B).
   3. 0x80047464 (State 0x01 Attract):    calls bot_on_attract (bot off), tail-jumps to bgm_stop (0x8007BC20).
-  4. 0x80033D48 (pair_input is_cpu):     when is_cpu_controlled == 0, calls bot_on_pair_input(task).
-  5. 0x800733F4 (frame_render DrawSync): calls bot_on_frame_idle() (VSync-idle Scratchpad slicer),
+  4. 0x800476EC (State 0x0E/0x0F Mode):  calls bot_on_attract (bot off), tail-jumps to clear_tasks (0x8004A148).
+  5. 0x80033D48 (pair_input is_cpu):     when is_cpu_controlled == 0, calls bot_on_pair_input(task).
+  6. 0x800733F4 (frame_render DrawSync): calls bot_on_frame_idle() (VSync-idle Scratchpad slicer),
                                          then tail-jumps to DrawSync(0) (0x8007F8F4).
 
 Pure Python 3 stdlib only at build time; recompile C source via tools/ps1_bot/build_bot.py."""
@@ -38,6 +39,7 @@ BOT_RAM_MAX   = 0xA000         # 0x801F4000..0x801FDFFF (below 8 KB stack guard 
 HOOK_BOOT_CD   = (0x80057AB8, 0x0C01BEDF, 0x8006FB7C)  # jal cd_init in main()
 HOOK_CARD_SFX  = (0x80050150, 0x0C00C8A0, 0x80032280)  # jal sfx_play(0x52) in card_confirm
 HOOK_ATTRACT   = (0x80047464, 0x0C01EF08, 0x8007BC20)  # jal bgm_stop in State 0x01 Attract
+HOOK_MODE_SEL  = (0x800476EC, 0x0C012852, 0x8004A148)  # jal clear_tasks in State 0x0E/0x0F Mode Select
 HOOK_PAIR_CPU  = (0x80033D48, 0x0C01A4C4, 0x80069310)  # jal is_cpu_controlled in pair_input
 HOOK_DRAW_SYNC = (0x800733F4, 0x0C01FE3D, 0x8007F8F4)  # jal DrawSync(0) in frame_render
 
@@ -54,6 +56,9 @@ def load_bot_payload():
         raise ValueError(f'puyo_bot.bin size mismatch or unaligned: {len(blob)} vs {meta["bin_size"]}')
     if ((len(blob) + 2047) & ~2047) > BOT_RAM_MAX:
         raise ValueError(f'sector-rounded puyo_bot.bin exceeds BOT_RAM_MAX ({BOT_RAM_MAX} B)')
+    ram_end = meta['bss_start'] + meta['bss_size']
+    if meta['bss_start'] < meta['load_addr'] + len(blob) or ram_end - meta['load_addr'] > BOT_RAM_MAX:
+        raise ValueError(f'puyo_bot RAM footprint ({ram_end - meta["load_addr"]} B) exceeds BOT_RAM_MAX ({BOT_RAM_MAX} B)')
     e0, e1, e2, e3, e4, magic = struct.unpack_from('<6I', blob, 0)
     ent = meta['entries']
     assert magic == 0x50533142, f'bad PS1B magic: {magic:#010x}'
@@ -65,7 +70,7 @@ def load_bot_payload():
 
 
 def assemble_hooks(base_ram, meta):
-    """Assemble the 4 MIPS-I hook stubs + filename string. Returns (bytes, addrs_dict)."""
+    """Assemble the 5 MIPS-I hook stubs + filename string. Returns (bytes, addrs_dict)."""
     load_addr = meta['load_addr']
     bss_start = meta['bss_start']
     bss_end = bss_start + meta['bss_size']
@@ -104,6 +109,15 @@ def assemble_hooks(base_ram, meta):
     a.lw('ra', 16, 'sp')
     a.addiu('sp', 'sp', 24)
     a.j(HOOK_ATTRACT[2]); a.nop()
+
+    # 2b. mode_sel_hook(): bot_on_attract(), tail-jump clear_tasks (State 0x0E/0x0F Mode Select)
+    a.label('mode_sel')
+    a.addiu('sp', 'sp', -24)
+    a.sw('ra', 16, 'sp')
+    a.jal(ent['bot_on_attract']); a.nop()
+    a.lw('ra', 16, 'sp')
+    a.addiu('sp', 'sp', 24)
+    a.j(HOOK_MODE_SEL[2]); a.nop()
 
     # 3. pair_hook(a0=task): if is_cpu_controlled(task) == 0, call bot_on_pair_input(task) and return 0
     a.label('pair')
@@ -145,6 +159,7 @@ def assemble_hooks(base_ram, meta):
     addrs = {
         'boot': a.labels['boot'],
         'attract': a.labels['attract'],
+        'mode_sel': a.labels['mode_sel'],
         'pair': a.labels['pair'],
         'idle': a.labels['idle'],
         'card': ent['bot_on_card_confirm'],
@@ -166,6 +181,7 @@ def apply(exe_buf):
         (HOOK_BOOT_CD,   addrs['boot']),
         (HOOK_CARD_SFX,  addrs['card']),
         (HOOK_ATTRACT,   addrs['attract']),
+        (HOOK_MODE_SEL,  addrs['mode_sel']),
         (HOOK_PAIR_CPU,  addrs['pair']),
         (HOOK_DRAW_SYNC, addrs['idle']),
     ):

@@ -2,10 +2,10 @@
  * tools/ps1_sdk/include/ps1_hw.h
  *
  * PlayStation 1 (MIPS-I R3000A) hardware primitives:
- *   - 1 KB zero-wait-state Scratchpad SRAM (0x1F800000..0x1F8003FF)
- *   - Scratchpad temporary stack trampoline (zero-wait-state hot leaf spills)
+ *   - 1 KB zero-wait-state Scratchpad SRAM (0x1F800000..0x1F8003FF) for hot search buffers
+ *     ($sp stays in Main RAM so hardware IRQs cannot corrupt Scratchpad data)
+ *   - .text.hot section placement for 4 KB R3000A I-cache residency
  *   - Hardware Root Counter 1 (HBlank scanline counter) & VSync counter readers
- *   - BIOS FlushCache() (A(0x44))
  *
  * Compiles cleanly under -DHOST_TEST with portable fallbacks.
  */
@@ -26,9 +26,6 @@
 
 /* Hardware Root Counter 1 current value (HBlank scanline counter, 15.734 kHz NTSC) */
 #define PS1_MMIO_RC1_VAL  (*(const volatile uint16_t *)0x1F801110u)
-
-/* Top of temporary Scratchpad stack (must stay 8-byte aligned for O32 ABI) */
-#define PS1_SCRATCH_STACK_TOP 0x1F8003F8u
 
 /* Read Psy-Q VSync VBlank counter (increments on every hardware VBlank IRQ) */
 static inline uint32_t ps1_vsync_count(void) {

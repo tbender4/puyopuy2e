@@ -188,10 +188,9 @@ def apply_story(exe, at):
         struct.pack_into('<I', exe, STORY_SHOW - RAM + 4 * k, w)
 
 
-def build(src_bin, *, bot=False):
-    """{disc file name: new contents} (or when bot=True, also includes '_extra_files' key?
-    No: returns {disc file name: new contents}, and ps1_bot.apply(exe) populates extra_files via build_with_extras)"""
-    files, _ = build_with_extras(src_bin, bot=bot)
+def build(src_bin):
+    """{disc file name: new contents} for the standard English disc (no extra root-dir files)."""
+    files, _ = build_with_extras(src_bin, bot=False)
     return files
 
 

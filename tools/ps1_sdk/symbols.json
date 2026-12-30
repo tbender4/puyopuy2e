@@ -102,16 +102,18 @@
     "boot_cd_init":      { "addr": "0x80057AB8", "expected": "0x0C01BEDF", "notes": "jal 0x8006FB7C (cd_init) in main()" },
     "card_sfx":          { "addr": "0x80050150", "expected": "0x0C00C8A0", "notes": "jal 0x80032280 (sfx_play 0x52) in card_confirm" },
     "attract_bgm":       { "addr": "0x80047464", "expected": "0x0C01EF08", "notes": "jal 0x8007BC20 (bgm_stop) in State 0x01 Attract entry" },
+    "mode_select_reset": { "addr": "0x800476EC", "expected": "0x0C012852", "notes": "jal 0x8004A148 (clear_tasks) in State 0x0E/0x0F Mode Select entry" },
     "pair_is_cpu":       { "addr": "0x80033D48", "expected": "0x0C01A4C4", "notes": "jal 0x80069310 (is_cpu_controlled) in pair_input" },
     "frame_draw_sync":   { "addr": "0x800733F4", "expected": "0x0C01FE3D", "notes": "jal 0x8007F8F4 (DrawSync 0) before VSync in frame_render" }
   },
   "regions": {
     "EXE_CODE":          { "start": "0x80020000", "end": "0x800B1800", "owner": "SLPS_005.30", "notes": "Main PS-X executable" },
-    "DEAD_PROFILES":     { "start": "0x8002B33C", "end": "0x8002C464", "owner": "shared (ps1_build tutorials/credits/story + ps1_subs + movie_subs + ps1_bot stubs)", "notes": "4,392 B dead Mega Drive profile region" },
+    "DEAD_PROFILES":     { "start": "0x8002B33C", "end": "0x8002C464", "owner": "shared (ps1_build tutorials/credits/story + ps1_subs + movie_subs)", "notes": "4,392 B dead Mega Drive profile region" },
+    "DEAD_TUTORIAL":     { "start": "0x8002C468", "end": "0x8002C884", "owner": "ps1_bot stubs", "notes": "1,052 B dead Japanese tutorial script region (freed once apply_text redirects TUT_REFS)" },
     "KANJI_FILE":        { "start": "0x800E1308", "end": "0x800E3328", "owner": "KANJI.DAT + ps1_subs + movie_subs", "notes": "Reloaded from disc by every mode - never store persistent bot code here" },
     "MOVIE_SUBS_DATA":   { "start": "0x8014021C", "end": "0x8014421C", "owner": "movie_subs (FMV only)", "notes": "Temporary STR video subtitle payload during HIGH-TECH STRATEGY" },
     "BOT_RAM":           { "start": "0x801F4000", "end": "0x801FE000", "owner": "ps1_bot (verified untouched above _bss_end 0x801F3C30)", "notes": "40,960 B resident bot RAM; game stack low-water mark verified at 0x801FFB20 (~1.2 KB used)" },
     "STACK_GUARD":       { "start": "0x801FE000", "end": "0x80200000", "owner": "Main CPU stack (sp=0x80200000, observed low-water 0x801FFB20)", "notes": "8 KB stack guard (>6x observed depth) - DO NOT TOUCH" },
-    "SCRATCHPAD":        { "start": "0x1F800000", "end": "0x1F800400", "owner": "ps1_bot hot search buffers + temp stack", "notes": "1 KB zero-wait-state R3000A SRAM (verify 0 game refs dynamically)" }
+    "SCRATCHPAD":        { "start": "0x1F800000", "end": "0x1F800400", "owner": "ps1_bot hot search buffers ($sp stays in Main RAM)", "notes": "1 KB zero-wait-state R3000A SRAM (verified 0 game refs dynamically)" }
   }
 }

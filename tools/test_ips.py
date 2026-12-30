@@ -254,7 +254,7 @@ def test_number_versions():
     vers, _, new = release_of({'puyopuy2e-ps1.bps': b'P3'})
     assert vers == {'ps1': ('v1.1.1', False)} and not new
     for name in ('src.bin', 'puyopuy2e-ps1.bin', 'puyopuy2e-ps1-jp.bps', 'puyopuy2e-ps1-v1.0-jp.bps',
-                 'puyopuy2e-saturn-bot.bps', 'game.cue', 'puyopuy2.zip'):
+                 'puyopuy2e-saturn-bot.bps', 'puyopuy2e-ps1-bot.bps', 'game.cue', 'puyopuy2.zip'):
         try:
             release_of({'puyopuy2e-ps1.bps': b'P', name: b'unrelated'})
             raise AssertionError('included ' + name)
@@ -468,6 +468,10 @@ def test_rom_ips():
                     disc.seek(movie_subs.FIRST_SECTOR * ps1_iso.SECTOR_RAW + 56)
                     assert disc.read(4) == b'MOV1'
             print('PASS PlayStation BPS round-trip (US license and movie subtitles)')
+            bot_patch, = make_ips.build_ps1_bps(ps_bin, td, bot=True)
+            assert Path(bot_patch).name == 'puyopuy2e-ps1-bot.bps'
+            assert Path(bot_patch).read_bytes() != Path(patch).read_bytes()
+            print('PASS PlayStation opt-in bot BPS build (distinct from standard patch)')
         sat_bin = os.path.join(ROOT, 'saturn', make_puyopuy2e_saturn.ORIG_NAME)
         if os.path.exists(sat_bin) and '--no-saturn' not in sys.argv:   # the slow part; skip it when Saturn is untouched
             arts = make_ips.build_saturn_bps(sat_bin, td, [logo.DEFAULT_MODE])   # one mode: 606 MB each

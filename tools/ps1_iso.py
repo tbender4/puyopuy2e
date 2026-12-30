@@ -80,7 +80,6 @@ def _build_iso_dir_record(name_bytes, lba, size, xa_su):
     rec_len = 33 + nl + len(pad) + len(xa_su)
     # 7-byte recording date (1996-11-15 00:00:00 +09:00), flags=0 (file), vol_seq=1
     date7 = bytes([96, 11, 15, 0, 0, 0, 36])
-    hdr = struct.pack('<BBII', rec_len, 0, lba, 0)  # overwrite big-endian LBA below
     rec = (
         bytes([rec_len, 0])
         + struct.pack('<I', lba) + struct.pack('>I', lba)
@@ -94,7 +93,7 @@ def _build_iso_dir_record(name_bytes, lba, size, xa_su):
     return rec
 
 
-def _insert_root_entries(f, extra_files):
+def _insert_root_entries(f, extra_files, entries):
     """Write extra_files [(name, lba, data), ...] to Form 1 sectors and insert into root directory."""
     total_secs = f.seek(0, os.SEEK_END) // SECTOR_RAW
     pvd = _user(f, 16)
@@ -122,12 +121,19 @@ def _insert_root_entries(f, extra_files):
     if not xa_file_su:
         xa_file_su = bytes.fromhex('000000000d555841000000000000')
 
+    used = [(e['lba'], e['lba'] + e['sectors'], nm) for nm, e in entries.items()]
     for name, lba, data in extra_files:
         if '/' in name:
             raise ValueError(f'extra_files only supports root-dir files, got {name!r}')
         secs = (len(data) + SECTOR_USER - 1) // SECTOR_USER
+        if lba < root_lba + 1:
+            raise ValueError(f'{name} LBA {lba} overlaps ISO system/root area (< {root_lba + 1})')
         if lba + secs > total_secs:
             raise ValueError(f'{name} (LBA {lba}+{secs}) extends past end of disc ({total_secs})')
+        for u0, u1, uname in used:
+            if lba < u1 and lba + secs > u0:
+                raise ValueError(f'{name} (LBA {lba}..{lba + secs - 1}) overlaps {uname} (LBA {u0}..{u1 - 1})')
+        used.append((lba, lba + secs, name))
         # Write Form 1 sectors with Mode 2 Form 1 Data/EOF subheaders and fresh EDC/ECC
         for s in range(secs):
             f.seek((lba + s) * SECTOR_RAW)
@@ -174,7 +180,7 @@ def patch_iso(src_bin, out_bin, replacements, region='us', extra_files=None):
                 f.seek((e['lba'] + i) * SECTOR_RAW)
                 f.write(encode_form1_sector(raw, data[i * SECTOR_USER:(i + 1) * SECTOR_USER].ljust(SECTOR_USER, b'\0')))
         if extra_files:
-            _insert_root_entries(f, extra_files)
+            _insert_root_entries(f, extra_files, entries)
         if region == 'us':
             f.seek(LICENSE_LBA * SECTOR_RAW)
             raw = f.read(SECTOR_RAW)

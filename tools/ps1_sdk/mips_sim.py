@@ -212,6 +212,14 @@ def run_mips(code_bytes, base_pc, start_pc=None, mem=None, regs=None,
         r[0] = 0
         return flow
 
+    def _flush_load():
+        nonlocal pending_load
+        if pending_load is not None:
+            lreg, lval = pending_load
+            if lreg != 0:
+                r[lreg] = lval
+            pending_load = None
+
     def _clobber_caller_saved(ret_val):
         for k in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25):
             r[k] = 0xC10B0000 + k
@@ -234,6 +242,7 @@ def run_mips(code_bytes, base_pc, start_pc=None, mem=None, regs=None,
             if base_pc <= tgt < code_end:
                 pc = tgt
                 continue
+            _flush_load()
             assert r[29] == init_sp, f'stack imbalance on J: {r[29]:#x} != {init_sp:#x}'
             if check_callee:
                 assert r[16:24] == saved_s and r[28] == init_gp and r[30] == init_fp and r[31] == sentinel_ra
@@ -247,6 +256,7 @@ def run_mips(code_bytes, base_pc, start_pc=None, mem=None, regs=None,
             if base_pc <= tgt < code_end:
                 pc = tgt
                 continue
+            _flush_load()
             # PS1 BIOS vector A0/B0/C0 call (e.g., A(0x44) FlushCache)
             if tgt in (0x000000A0, 0x000000B0, 0x000000C0, 0x800000A0, 0x800000B0, 0x800000C0):
                 calls.append(('BIOS', tgt & 0xFF, r[9]))
@@ -259,6 +269,10 @@ def run_mips(code_bytes, base_pc, start_pc=None, mem=None, regs=None,
             pc = (pc + 8) & 0xFFFFFFFF
         elif kind == 'JR':
             tgt = flow[1]
+            if base_pc <= tgt < code_end:
+                pc = tgt
+                continue
+            _flush_load()
             # Support BIOS tail call jr $t2 to 0xA0/0xB0/0xC0 when ra != sentinel_ra
             if tgt in (0x000000A0, 0x000000B0, 0x000000C0, 0x800000A0, 0x800000B0, 0x800000C0):
                 calls.append(('BIOS', tgt & 0xFF, r[9]))
@@ -267,9 +281,6 @@ def run_mips(code_bytes, base_pc, start_pc=None, mem=None, regs=None,
                 if pc == sentinel_ra:
                     assert r[29] == init_sp
                     return {'regs': r, 'mem': mem, 'calls': calls, 'exit': 'jr', 'dest': pc}
-                continue
-            if base_pc <= tgt < code_end:
-                pc = tgt
                 continue
             assert tgt == sentinel_ra, f'unexpected JR target {tgt:#x}'
             assert r[29] == init_sp, f'stack imbalance on JR: {r[29]:#x} != {init_sp:#x}'

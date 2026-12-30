@@ -13,6 +13,7 @@ Enforces:
 import json, os, re, shlex, shutil, struct, subprocess, sys, tempfile
 
 SDK_DIR = os.path.dirname(os.path.abspath(__file__))
+TOOLS_DIR = os.path.dirname(SDK_DIR)
 INC_DIR = os.path.join(SDK_DIR, 'include')
 DEFAULT_LD = os.path.join(SDK_DIR, 'memmap.ld')
 DOCKER_IMAGE = os.environ.get('PS1_MIPS_IMAGE', 'ps1-mips-sdk:24.04')
@@ -63,12 +64,20 @@ def native_mips_prefix():
     return None
 
 
+def _docker_prefix():
+    return ['wsl', '-e', 'docker'] if os.name == 'nt' else ['docker']
+
+
+def _host_path(p):
+    return wsl_path(p) if os.name == 'nt' else os.path.abspath(p)
+
+
 def _ensure_docker_image():
-    chk = subprocess.run(['wsl', '-e', 'docker', 'image', 'inspect', DOCKER_IMAGE],
+    chk = subprocess.run([*_docker_prefix(), 'image', 'inspect', DOCKER_IMAGE],
                          capture_output=True, text=True)
     if chk.returncode != 0:
         print(f'Building {DOCKER_IMAGE} from {SDK_DIR}/Dockerfile...')
-        _run(['wsl', '-e', 'docker', 'build', '-t', DOCKER_IMAGE, wsl_path(SDK_DIR)])
+        _run([*_docker_prefix(), 'build', '-t', DOCKER_IMAGE, _host_path(SDK_DIR)])
 
 
 def check_elf_is_r3000(elf_bytes):
@@ -101,7 +110,7 @@ def run_host_tests(src_path, extra_includes=()):
     """Compile src_path natively with -DHOST_TEST and execute self-tests."""
     src_dir = os.path.dirname(os.path.abspath(src_path))
     src_name = os.path.basename(src_path)
-    incs = [INC_DIR, *extra_includes]
+    incs = [INC_DIR, TOOLS_DIR, *extra_includes]
     if shutil.which('gcc') and os.name != 'nt':
         with tempfile.TemporaryDirectory() as td:
             exe = os.path.join(td, 'host_test')
@@ -135,7 +144,7 @@ def build_module(src_path, out_bin, out_meta, entries, load_addr, max_total_ram,
 
     try:
         if pref:
-            _run([f'{pref}gcc', *MIPS_CFLAGS, f'-I{INC_DIR}', '-T', ld_path, src_name, '-o', '_build_tmp.elf'], cwd=src_dir)
+            _run([f'{pref}gcc', *MIPS_CFLAGS, f'-I{INC_DIR}', f'-I{TOOLS_DIR}', '-T', ld_path, src_name, '-o', '_build_tmp.elf'], cwd=src_dir)
             _run([f'{pref}objcopy', '-O', 'binary', '-R', '.scratch', '_build_tmp.elf', '_build_tmp.bin'], cwd=src_dir)
             nm_out = _run([f'{pref}nm', '-n', '_build_tmp.elf'], cwd=src_dir).stdout
             und_out = _run([f'{pref}nm', '-u', '_build_tmp.elf'], cwd=src_dir).stdout
@@ -151,20 +160,21 @@ def build_module(src_path, out_bin, out_meta, entries, load_addr, max_total_ram,
                 extra = []
             else:
                 ld_cont = '/ld/' + os.path.basename(ld_path)
-                extra = ['-v', f'{wsl_path(os.path.dirname(ld_path))}:/ld:ro']
+                extra = ['-v', f'{_host_path(os.path.dirname(ld_path))}:/ld:ro']
             cflags_s = ' '.join(MIPS_CFLAGS)
             script = (
                 f'set -euo pipefail; '
-                f'mipsel-linux-gnu-gcc {cflags_s} -I/sdk/include -T {shlex.quote(ld_cont)} {shlex.quote(src_name)} -o _build_tmp.elf; '
+                f'mipsel-linux-gnu-gcc {cflags_s} -I/sdk/include -I/tools -T {shlex.quote(ld_cont)} {shlex.quote(src_name)} -o _build_tmp.elf; '
                 f'mipsel-linux-gnu-objcopy -O binary -R .scratch _build_tmp.elf _build_tmp.bin; '
                 f'mipsel-linux-gnu-nm -n _build_tmp.elf; '
                 f'echo "===UND==="; mipsel-linux-gnu-nm -u _build_tmp.elf; '
                 f'echo "===DIS==="; mipsel-linux-gnu-objdump -d -M no-aliases _build_tmp.elf'
             )
             out = _run([
-                'wsl', '-e', 'docker', 'run', '--rm',
-                '-v', f'{wsl_path(src_dir)}:/work',
-                '-v', f'{wsl_path(SDK_DIR)}:/sdk:ro',
+                *_docker_prefix(), 'run', '--rm',
+                '-v', f'{_host_path(src_dir)}:/work',
+                '-v', f'{_host_path(SDK_DIR)}:/sdk:ro',
+                '-v', f'{_host_path(TOOLS_DIR)}:/tools:ro',
                 *extra,
                 '-w', '/work',
                 DOCKER_IMAGE, 'bash', '-c', script,

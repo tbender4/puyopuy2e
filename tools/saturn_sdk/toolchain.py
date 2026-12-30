@@ -7,13 +7,14 @@ zero SH-4-only opcodes, 4-byte binary/BSS alignment, RAM cap, and entry-table sy
 import json, os, re, shlex, shutil, struct, subprocess, sys, tempfile
 
 SDK_DIR = os.path.dirname(os.path.abspath(__file__))
+TOOLS_DIR = os.path.dirname(SDK_DIR)
 INC_DIR = os.path.join(SDK_DIR, 'include')
 DEFAULT_LD = os.path.join(SDK_DIR, 'memmap.ld')
 JANUS_DIR = os.environ.get('SATURN_JANUS_DIR', '/opt/janus')
 JANUS_BIN = os.environ.get('SATURN_SH2_BIN', f'{JANUS_DIR}/janus-0.1.0-linux-x64/bin')
 
 SH2_CFLAGS = [
-    '-m2', '-mb', '-O2', '-ffreestanding', '-nostdlib', '-fno-builtin',
+    '-m2', '-mb', '-Os', '-ffreestanding', '-nostdlib', '-fno-builtin',
     '-fno-pic', '-fno-pie', '-fno-stack-protector', '-fno-asynchronous-unwind-tables',
     '-Wall', '-Wextra', '-Werror',
 ]
@@ -106,7 +107,7 @@ def run_host_tests(src_path, extra_includes=()):
     """Compile src_path natively with -DHOST_TEST and execute self-tests."""
     src_dir = os.path.dirname(os.path.abspath(src_path))
     src_name = os.path.basename(src_path)
-    incs = [INC_DIR, *extra_includes]
+    incs = [INC_DIR, TOOLS_DIR, *extra_includes]
     if shutil.which('gcc') and os.name != 'nt':
         with tempfile.TemporaryDirectory() as td:
             exe = os.path.join(td, 'host_test')
@@ -139,7 +140,7 @@ def build_module(src_path, out_bin, out_meta, entries, load_addr=0x060D8030, max
 
     try:
         if has_native_sh2():
-            _run(['sh2eb-elf-gcc', *SH2_CFLAGS, f'-I{INC_DIR}', '-T', ld_path, src_name, '-lgcc', '-o', '_build_tmp.elf'], cwd=src_dir)
+            _run(['sh2eb-elf-gcc', *SH2_CFLAGS, f'-I{INC_DIR}', f'-I{TOOLS_DIR}', '-T', ld_path, src_name, '-lgcc', '-o', '_build_tmp.elf'], cwd=src_dir)
             _run(['sh2eb-elf-objcopy', '-O', 'binary', '_build_tmp.elf', '_build_tmp.bin'], cwd=src_dir)
             nm_out = _run(['sh2eb-elf-nm', '-n', '_build_tmp.elf'], cwd=src_dir).stdout
             und_out = _run(['sh2eb-elf-nm', '-u', '_build_tmp.elf'], cwd=src_dir).stdout
@@ -158,7 +159,7 @@ def build_module(src_path, out_bin, out_meta, entries, load_addr=0x060D8030, max
             cflags_s = ' '.join(SH2_CFLAGS)
             script = (
                 f'set -euo pipefail; '
-                f'{JANUS_BIN}/sh2eb-elf-gcc {cflags_s} -I/sdk/include -T {shlex.quote(ld_cont)} {shlex.quote(src_name)} -lgcc -o _build_tmp.elf; '
+                f'{JANUS_BIN}/sh2eb-elf-gcc {cflags_s} -I/sdk/include -I/tools -T {shlex.quote(ld_cont)} {shlex.quote(src_name)} -lgcc -o _build_tmp.elf; '
                 f'{JANUS_BIN}/sh2eb-elf-objcopy -O binary _build_tmp.elf _build_tmp.bin; '
                 f'{JANUS_BIN}/sh2eb-elf-nm -n _build_tmp.elf; '
                 f'echo "===UND==="; {JANUS_BIN}/sh2eb-elf-nm -u _build_tmp.elf; '
@@ -169,6 +170,7 @@ def build_module(src_path, out_bin, out_meta, entries, load_addr=0x060D8030, max
                 '-v', f'{JANUS_DIR}:{JANUS_DIR}:ro',
                 '-v', f'{wsl_path(src_dir)}:/work',
                 '-v', f'{wsl_path(SDK_DIR)}:/sdk:ro',
+                '-v', f'{wsl_path(TOOLS_DIR)}:/tools:ro',
                 *extra,
                 '-w', '/work',
                 'ubuntu:24.04', 'bash', '-c', script,

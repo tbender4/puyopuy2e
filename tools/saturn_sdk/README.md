@@ -48,8 +48,8 @@ py tools/saturn_sdk/check.py --full --e2e
 | `hooks.py` | Shared `_sh2` mini-assembler and `verify_literal_hook()` xref checker. |
 | `sh2_sim.py` | Unified SH-2 CPU simulator for `test_saturn.py` (alignment, delay slots, `r8..r15`/`pr` ABI checks). |
 | `sat.py` | RE & asset inspection CLI (`ls`, `disasm`, `xrefs`, `strings`, `bank`, `audio`, `memmap`). |
-| `hawk.py` | Self-contained `EmuHawk.exe` runner (`BIZHAWK_DIR` or `PATH`; generates per-run config from BizHawk's `config.ini`, outputs to `dist/saturn_e2e/`). |
-| `lua/drive.lua` | Generic BizHawk frame/input/screenshot/error driver used by `hawk.py`. |
+| `hawk.py` | Thin Saturn wrapper around `tools/bizhawk_sdk.py` (`BIZHAWK_DIR` or `PATH`; generates per-run config from BizHawk's `config.ini`, outputs to `dist/saturn_e2e/`). |
+| `../bizhawk_drive.lua` | Shared BizHawk frame/input/screenshot/error driver used by `hawk.py`. |
 | `lua/saturn_lib.lua` | Coroutine-based state-driven BizHawk test library (`wait_state`, `enter_1p_card`, `soft_reset`, `watch_battle`, dynamic `bot_state`). |
 | `e2e/*.lua` | Permanent Saturn E2E regression tests (`option_version`, `bot_normal`, `bot_practice_reset`, `bot_tsuu`). |
 

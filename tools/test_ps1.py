@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import make_puyopuy2e_ps1 as builder
 import font, movie_subs, ps1_bot, ps1_build, ps1_credits, ps1_iso, ps1_lz, ps1_mips, ps1_screens, ps1_subs
-from ps1_sdk import gen_bindings, mips_sim
+from ps1_sdk import gen_bindings, hawk as ps1_hawk, hooks as ps1_hooks, mips_sim, toolchain as ps1_tc
 from cdrom import SECTOR_RAW
 from subtitles import lanes, STORY_VALUES
 
@@ -91,6 +91,7 @@ with tempfile.TemporaryDirectory() as tmp:
             lba += 256
         assert changed and set(changed) <= allowed, 'unexpected sectors changed: %s' % changed[:8]
         out_entries = ps1_iso.parse_iso(b)
+        assert ps1_bot.BOT_FILE_NAME not in out_entries, 'default PS1 build must not include PUYOBOT.BIN'
         b.seek(movie_subs.FIRST_SECTOR * SECTOR_RAW)
         assert b.read(len(sectors)) == sectors
         for name in movie_files:
@@ -501,10 +502,13 @@ assert loaded_args == [(ps1_bot.BOT_FILE_NAME, bot_meta['load_addr'])], loaded_a
 assert all(mem[bss0 + k] == 0 for k in range(bss_sz)), 'boot_hook did not zero entire BSS'
 assert ('BIOS', 0xA0, 0x44) in res_boot['calls'], f'boot_hook missed BIOS FlushCache A(0x44): {res_boot["calls"]}'
 
-# 11b. Simulate attract_hook: calls bot_on_attract then tail-jumps bgm_stop
+# 11b. Simulate attract_hook & mode_sel_hook: call bot_on_attract then tail-jump bgm_stop / clear_tasks
 res_att = mips_sim.run_mips(stubs, stub_ram, start_pc=saddrs['attract'])
 assert res_att['exit'] == 'j' and res_att['dest'] == ps1_bot.HOOK_ATTRACT[2]
 assert res_att['calls'][0][0] == bot_meta['entries']['bot_on_attract']
+res_ms = mips_sim.run_mips(stubs, stub_ram, start_pc=saddrs['mode_sel'])
+assert res_ms['exit'] == 'j' and res_ms['dest'] == ps1_bot.HOOK_MODE_SEL[2]
+assert res_ms['calls'][0][0] == bot_meta['entries']['bot_on_attract']
 
 # 11c. Simulate pair_hook: human (is_cpu=0) calls bot_on_pair_input & returns 0; CPU (is_cpu=1) skips bot & returns 1
 res_hum = mips_sim.run_mips(
@@ -527,13 +531,147 @@ assert res_idle['exit'] == 'j' and res_idle['dest'] == ps1_bot.HOOK_DRAW_SYNC[2]
 assert res_idle['calls'][0][0] == bot_meta['entries']['bot_on_frame_idle']
 assert res_idle['calls'][-1] == ('TAIL', ps1_bot.HOOK_DRAW_SYNC[2], 0, res_idle['calls'][-1][3])
 
-# 11e. Build --bot disc into temp dir: verify PUYOBOT.BIN reads back verbatim & default build untouched
+# 11e. Build --bot disc into temp dir: verify PUYOBOT.BIN, all 6 patched jal words, & exact changed sectors
 with tempfile.TemporaryDirectory() as tmp:
+    std_out = os.path.join(tmp, 'std.bin')
     bot_out = os.path.join(tmp, 'bot.bin')
+    builder.build_bin(src, std_out, bot=False)
     builder.build_bin(src, bot_out, bot=True)
     assert os.path.getsize(bot_out) == os.path.getsize(src)
     with open(bot_out, 'rb') as bf:
         bents = ps1_iso.parse_iso(bf)
         assert ps1_bot.BOT_FILE_NAME in bents and bents[ps1_bot.BOT_FILE_NAME]['lba'] == ps1_bot.BOT_LBA
         assert ps1_iso.read_file(bf, ps1_bot.BOT_FILE_NAME, bents) == bot_blob
-print('PASS PS1 bot SDK: bindings, 4 MIPS-I hook sims (O32/load-delay/FlushCache), and --bot ISO round-trip')
+        bexe = ps1_iso.read_file(bf, ps1_build.EXE, bents)
+        for (ram_addr, _, _), tgt in (
+            (ps1_bot.HOOK_BOOT_CD,   saddrs['boot']),
+            (ps1_bot.HOOK_CARD_SFX,  saddrs['card']),
+            (ps1_bot.HOOK_ATTRACT,   saddrs['attract']),
+            (ps1_bot.HOOK_MODE_SEL,  saddrs['mode_sel']),
+            (ps1_bot.HOOK_PAIR_CPU,  saddrs['pair']),
+            (ps1_bot.HOOK_DRAW_SYNC, saddrs['idle']),
+        ):
+            got_w = struct.unpack_from('<I', bexe, ram_addr - ps1_bot.EXE_RAM_OFF)[0]
+            assert got_w == ps1_hooks.enc_jal(tgt), f'hook {ram_addr:#x}: {got_w:#010x} != {ps1_hooks.enc_jal(tgt):#010x}'
+        # Root dir (LBA 22) + SLPS_005.30 sectors + PUYOBOT.BIN sectors are the ONLY sectors differing from std build
+        bot_allowed = (
+            {22}
+            | set(range(entries[ps1_build.EXE]['lba'], entries[ps1_build.EXE]['lba'] + entries[ps1_build.EXE]['sectors']))
+            | set(range(ps1_bot.BOT_LBA, ps1_bot.BOT_LBA + bents[ps1_bot.BOT_FILE_NAME]['sectors']))
+        )
+        bot_diff = set()
+        with open(std_out, 'rb') as sf:
+            bf.seek(0)
+            lba = 0
+            while True:
+                x, y = sf.read(SECTOR_RAW * 256), bf.read(SECTOR_RAW * 256)
+                if not x:
+                    break
+                if x != y:
+                    for i in range(0, len(x), SECTOR_RAW):
+                        if x[i:i + SECTOR_RAW] != y[i:i + SECTOR_RAW]:
+                            bot_diff.add(lba + i // SECTOR_RAW)
+                lba += 256
+        assert bot_diff and bot_diff <= bot_allowed, f'unexpected --bot sectors: {sorted(bot_diff - bot_allowed)[:8]}'
+        assert 22 in bot_diff and ps1_bot.BOT_LBA in bot_diff
+        # Verify ps1_iso._insert_root_entries rejects LBA < 23 and overlapping file ranges
+        for bad_lba, msg in ((22, 'overlaps ISO system/root'), (entries[ps1_build.EXE]['lba'], 'overlaps')):
+            try:
+                with open(bot_out, 'r+b') as rf:
+                    ps1_iso._insert_root_entries(rf, [('BAD.BIN', bad_lba, b'\x00' * 16)], entries)
+                raise AssertionError(f'_insert_root_entries accepted bad LBA {bad_lba}')
+            except ValueError as exc:
+                assert msg in str(exc), exc
+
+# 11f. PS1 SDK unit & negative checks (mips_sim delay-slot load flush, ELF/R3000A gate, hawk/redux config)
+# mips_sim: lw in jal delay slot must commit before mock reads $a0; lw $s0 in jr $ra delay slot before callee check
+a_ds = ps1_mips.Asm(0x801F4000)
+a_ds.addiu('sp', 'sp', -16)
+a_ds.sw('ra', 12, 'sp')
+a_ds.sw('s0', 8, 'sp')
+a_ds.ori('s0', 'zero', 0x42)
+a_ds.jal(0x80090000); a_ds.lw('a0', 0, 'a1')  # load $a0 in jal delay slot
+a_ds.lw('ra', 12, 'sp')
+a_ds.addiu('sp', 'sp', 16)
+a_ds.jr('ra'); a_ds.lw('s0', -8, 'sp')        # restore $s0 in jr delay slot (after sp adjust)
+ds_mem = {}
+struct.pack_into('<I', (buf := bytearray(4)), 0, 0x12345678)
+for k, b_val in enumerate(buf):
+    ds_mem[0x80100000 + k] = b_val
+seen_a0 = []
+res_ds = mips_sim.run_mips(
+    ps1_hooks.asm_bytes(a_ds), 0x801F4000, mem=ds_mem, regs={'a1': 0x80100000},
+    mocks={0x80090000: lambda m, r: (seen_a0.append(r[4]) or 0)},
+)
+assert res_ds['exit'] == 'jr' and seen_a0 == [0x12345678], seen_a0
+
+# toolchain: ELF R3000A header & illegal opcode checks
+def _mk_mips_elf(flags=0, mach=8, endian=1):
+    h = bytearray(52)
+    h[:6] = bytes([0x7F, ord('E'), ord('L'), ord('F'), 1, endian])
+    struct.pack_into('<H', h, 18, mach)
+    struct.pack_into('<I', h, 36, flags)
+    return bytes(h)
+assert ps1_tc.check_elf_is_r3000(_mk_mips_elf(0)) == 0
+for bad_elf in (_mk_mips_elf(0x10000000), _mk_mips_elf(0x00000002), _mk_mips_elf(0, mach=42), _mk_mips_elf(0, endian=2)):
+    try:
+        ps1_tc.check_elf_is_r3000(bad_elf)
+        raise AssertionError('check_elf_is_r3000 accepted invalid ELF')
+    except ValueError:
+        pass
+assert ps1_tc.check_no_illegal_r3000_opcodes(' 801f4000: c0000000  ll v0,0(a0)\n 801f4004: 46000000  add.s $f0,$f0,$f0\n')
+assert not ps1_tc.check_no_illegal_r3000_opcodes(' 801f4000: 8c820000  lw v0,0(a0)\n 801f4004: 00431021  addu v0,v0,v1\n')
+
+# hawk: tag validation, Nymashock core pinning, and fail-fast BIZHAWK_DIR / PCSX_REDUX_DIR
+for bad_tag in ("a'b", 'a*b', '../x', ''):
+    try:
+        ps1_hawk._validate_tag(bad_tag)
+        raise AssertionError(f'_validate_tag accepted {bad_tag!r}')
+    except ValueError:
+        pass
+old_bh, old_rx = os.environ.get('BIZHAWK_DIR'), os.environ.get('PCSX_REDUX_DIR')
+try:
+    with tempfile.TemporaryDirectory() as td:
+        fake_bh = os.path.join(td, 'EmuHawk.exe')
+        fake_rx = os.path.join(td, 'pcsx-redux.exe')
+        open(fake_bh, 'wb').close()
+        open(fake_rx, 'wb').close()
+        os.environ['BIZHAWK_DIR'] = td
+        os.environ['PCSX_REDUX_DIR'] = td
+        assert ps1_hawk._resolve_hawk() == (os.path.abspath(td), os.path.abspath(fake_bh))
+        assert ps1_hawk._resolve_redux() == (os.path.abspath(td), os.path.abspath(fake_rx))
+        cfg = ps1_hawk._build_cfg(td, os.path.join(td, 'sram'))
+        assert cfg['PreferredCores']['PSX'] == 'Nymashock'
+        assert any(p['Type'] == 'Save RAM' and p['System'] == 'PSX' for p in cfg['PathEntries']['Paths'])
+        os.environ['BIZHAWK_DIR'] = os.path.join(td, 'missing')
+        os.environ['PCSX_REDUX_DIR'] = os.path.join(td, 'missing')
+        for fn in (ps1_hawk._resolve_hawk, ps1_hawk._resolve_redux):
+            try:
+                fn()
+                raise AssertionError(f'{fn.__name__} accepted missing env dir')
+            except SystemExit:
+                pass
+        # resolve_bios must fail fast on missing JP BIOS rather than silently falling back to US BIOS
+        orig_bios = dict(ps1_hawk.BIOS)
+        try:
+            us_bios = os.path.join(td, 'SCPH-5501.bin')
+            open(us_bios, 'wb').close()
+            ps1_hawk.BIOS['jp'] = os.path.join(td, 'missing-5500.bin')
+            ps1_hawk.BIOS['en'] = us_bios
+            assert ps1_hawk.resolve_bios('en') == os.path.abspath(us_bios)
+            try:
+                ps1_hawk.resolve_bios('jp')
+                raise AssertionError('resolve_bios silently fell back from missing JP BIOS to US BIOS')
+            except SystemExit as exc:
+                assert 'missing-5500.bin' in str(exc), exc
+        finally:
+            ps1_hawk.BIOS.clear()
+            ps1_hawk.BIOS.update(orig_bios)
+finally:
+    for k, v in (('BIZHAWK_DIR', old_bh), ('PCSX_REDUX_DIR', old_rx)):
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
+print('PASS PS1 bot SDK: bindings, MIPS-I sims, toolchain/hawk/ISO gates, and --bot ISO round-trip')

@@ -1,16 +1,16 @@
 {
   "load_addr": 2149531648,
-  "bin_size": 13968,
-  "bss_start": 2149545616,
+  "bin_size": 14016,
+  "bss_start": 2149545664,
   "bss_size": 2272,
-  "total_ram": 16240,
-  "hot_size": 3872,
-  "scratch_size": 764,
+  "total_ram": 16288,
+  "hot_size": 3900,
+  "scratch_size": 824,
   "entries": {
-    "bot_on_card_confirm": 2149536376,
-    "bot_on_attract": 2149543396,
-    "bot_on_pair_input": 2149543460,
-    "bot_on_frame_idle": 2149540352,
-    "g_master": 2149547824
+    "bot_on_card_confirm": 2149536408,
+    "bot_on_attract": 2149545344,
+    "bot_on_pair_input": 2149539780,
+    "bot_on_frame_idle": 2149542180,
+    "g_master": 2149547876
   }
 }

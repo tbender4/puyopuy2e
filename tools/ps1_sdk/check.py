@@ -37,8 +37,9 @@ def main():
         _step('3. PS1 stdlib unit & real-disc tests (incl. mips_sim)', [py, 'tools/test_ps1.py'])
     if args.full:
         _step('4. Build English PS1 disc (bot-enabled)', [py, 'make_puyopuy2e_ps1.py', '--bot'])
+        _step('5. IPS/BPS round-trip tests (PS1 + MD + Arcade)', [py, 'tools/test_ips.py', '--no-saturn'])
     if args.e2e:
-        _step('5. Parallel BizHawk PS1 E2E suite', [py, 'tools/ps1_sdk/hawk.py', 'e2e', '--jobs', str(args.jobs)])
+        _step('6. Parallel BizHawk PS1 E2E suite', [py, 'tools/ps1_sdk/hawk.py', 'e2e', '--jobs', str(args.jobs)])
     print('ALL REQUESTED PS1 SDK CHECKS PASSED.')
 
 

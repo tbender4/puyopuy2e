@@ -20,7 +20,7 @@
 #define SAT_SMPC_SSHOFF   0x03u
 
 #define SAT_SH2_CCR       (*(volatile uint8_t *)0xFFFFFE92u)
-#define SAT_CCR_PURGE_EN  0x11u
+#define SAT_CCR_4KB_CACHE 0x01u
 
 #define SAT_BIOS_SETSINT  (*(void (**)(uint32_t, void *))0x06000310u)
 #define SAT_SLAVE_VEC_NUM 0x94u
@@ -42,8 +42,20 @@ void *memcpy(void *dst, const void *src, unsigned long n) {
 }
 #endif
 
+static __attribute__((noinline)) void sat_ccr_init_uncached(uint8_t ccr_val) {
+    SAT_SH2_CCR = 0x00u;  /* disable cache */
+    SAT_SH2_CCR = 0x10u;  /* purge all lines while disabled (SH7604 §8.3.4) */
+    SAT_SH2_CCR = ccr_val;
+    __asm__ volatile ("nop\nnop\nnop\nnop\nnop\nnop\nnop\nnop" ::: "memory");
+}
+
+static inline void sat_cache_set_mode(uint8_t ccr_val) {
+    void (*fn)(uint8_t) = (void (*)(uint8_t))((uintptr_t)sat_ccr_init_uncached | 0x20000000u);
+    fn(ccr_val);
+}
+
 static inline void sat_cache_purge_enable(void) {
-    SAT_SH2_CCR = SAT_CCR_PURGE_EN;
+    sat_cache_set_mode(SAT_CCR_4KB_CACHE);
 }
 
 static inline uint32_t sat_irq_disable(void) {

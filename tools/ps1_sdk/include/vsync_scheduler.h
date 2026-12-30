@@ -14,10 +14,11 @@
 #include <stdint.h>
 #include "ps1_hw.h"
 
-/* Conservative HBlank scanline cutoff (of ~262 NTSC lines): stops starting new slices
- * once past line 180 (~5.2 ms margin before VBlank) -> guarantees 0 missed VBlanks. */
+/* HBlank scanline cutoff (of ~262 NTSC lines): with fine-grained slices (max ~41..75 lines),
+ * stopping at line 175 leaves ~87 scanlines of margin before VBlank -> 0 missed VBlanks
+ * across full 13-match VERY HARD runs while maximizing 3-ply throughput per frame. */
 #ifndef PS1_SCANLINE_CUTOFF
-#define PS1_SCANLINE_CUTOFF 180u
+#define PS1_SCANLINE_CUTOFF 175u
 #endif
 
 typedef struct {

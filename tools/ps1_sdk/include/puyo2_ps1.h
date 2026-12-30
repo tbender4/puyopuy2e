@@ -112,6 +112,16 @@ static inline int puyo_read_board(const volatile uint8_t *base, uint8_t dst[PUYO
     }
     return cells;
 }
+
+static inline int puyo_count_cells(const volatile uint8_t *base) {
+    int cells = 0;
+    for (int y = 2; y < PUYO_ROWS; y++) {
+        for (int x = 0; x < PUYO_COLS; x++) {
+            if ((base[y * 12 + x * 2] >> 4) != 0) cells++;
+        }
+    }
+    return cells;
+}
 #endif /* !HOST_TEST */
 
 #endif /* PUYO2_PS1_H */

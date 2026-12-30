@@ -22,7 +22,8 @@ ROOT = os.path.dirname(TOOLS_DIR)
 if TOOLS_DIR not in sys.path:
     sys.path.insert(0, TOOLS_DIR)
 
-import ps1_build, ps1_iso, ps1_lz, ps1_screens, ps1_subs
+import json
+import ps1_bot, ps1_build, ps1_iso, ps1_lz, ps1_screens, ps1_subs
 from ps1_sdk import gen_bindings
 
 JP_BIN = os.path.join(ROOT, 'ps1', 'Puyo Puyo Tsuu - Ketteiban (Japan) (Rev 1).bin')
@@ -102,11 +103,14 @@ def cmd_disasm(args):
     _, _, a2n = _sym_maps()
     md = capstone.Cs(capstone.CS_ARCH_MIPS, capstone.CS_MODE_MIPS32 | capstone.CS_MODE_LITTLE_ENDIAN)
     hi_reg = {}
+    caller_saved = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25)
     for ins in md.disasm(exe[off:off + args.length], start):
         w = struct.unpack_from('<I', exe, ins.address - RAM_OFF)[0]
         op = w >> 26
         rs = (w >> 21) & 31
         rt = (w >> 16) & 31
+        rd = (w >> 11) & 31
+        fn = w & 0x3F
         imm_u = w & 0xFFFF
         imm_s = imm_u - 0x10000 if imm_u >= 0x8000 else imm_u
         note = ''
@@ -117,6 +121,9 @@ def cmd_disasm(args):
             lbl = a2n.get(tgt)
             if lbl:
                 note = f' ; <{lbl}>'
+            if op == 3:
+                for r in caller_saved:
+                    hi_reg.pop(r, None)
         elif op == 0x0F:  # lui
             hi_reg[rt] = imm_u << 16
         else:
@@ -130,7 +137,13 @@ def cmd_disasm(args):
             if addr is not None:
                 lbl = a2n.get(addr)
                 note = f' ; {addr:#010x}' + (f' <{lbl}>' if lbl else '')
-            if op in (0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x20, 0x21, 0x23, 0x24, 0x25) and rt in hi_reg and rt != rs:
+            if op == 0:
+                if fn == 0x09:  # jalr
+                    for r in caller_saved:
+                        hi_reg.pop(r, None)
+                if fn != 0x08:  # non-jr R-type writes rd
+                    hi_reg.pop(rd, None)
+            elif op in (0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x20, 0x21, 0x23, 0x24, 0x25):
                 hi_reg.pop(rt, None)
         print(f'  {ins.address:08x}: {w:08x}  {ins.mnemonic:8s} {ins.op_str:24s}{note}')
 
@@ -244,6 +257,17 @@ def cmd_memmap(args):
     code_at, code, _ = ps1_subs.hooks()
     print(f'\n=== Dead Profile Slot (0x{ps1_build.TUT_AT:x}..0x{ps1_build.TUT_END:x}, {ps1_build.TUT_END - ps1_build.TUT_AT} B) ===')
     print(f'  ps1_subs code: 0x{code_at:x}..0x{code_at + len(code):x} ({len(code)} B), spare to TUT_END: {ps1_build.TUT_END - (code_at + len(code))} B')
+    if os.path.isfile(ps1_bot.BOT_META):
+        with open(ps1_bot.BOT_META, 'r', encoding='utf-8') as f:
+            bm = json.load(f)
+        stub_ram = ps1_bot.EXE_RAM_OFF + ps1_bot.STUB_FILE_START
+        stubs, _ = ps1_bot.assemble_hooks(stub_ram, bm)
+        slot_sz = ps1_bot.STUB_FILE_END - ps1_bot.STUB_FILE_START
+        ram_used = (bm['bss_start'] + bm['bss_size']) - bm['load_addr']
+        print('\n=== PS1 Bot Payload & Stub Budget ===')
+        print(f'  puyo_bot.bin:  {bm["bin_size"]:5d} B  RAM+BSS={ram_used}/{ps1_bot.BOT_RAM_MAX} B  '
+              f'.text.hot={bm["hot_size"]}/4096 B  .scratch={bm["scratch_size"]}/1024 B')
+        print(f'  hook stubs:    {len(stubs):5d}/{slot_sz} B @ {stub_ram:#010x} (spare {slot_sz - len(stubs)} B)')
     exe, _ = _read_disc_file(args.disc, 'SLPS_005.30')
     print('\n=== Verified Hook Sites (SLPS_005.30) ===')
     for k, h in syms['hook_sites'].items():
@@ -264,7 +288,7 @@ def main():
 
     p = sub.add_parser('disasm', help='Disassemble R3000A code with symbol & paired lui+lo annotations')
     p.add_argument('addr')
-    p.add_argument('length', nargs='?', type=int, default=128)
+    p.add_argument('length', nargs='?', type=lambda s: int(s, 0), default=128)
     p.add_argument('--disc', default='jp')
     p.set_defaults(fn=cmd_disasm)
 

@@ -1,13 +1,13 @@
 {
   "load_addr": 101548080,
-  "bin_size": 10624,
-  "bss_start": 101558704,
-  "bss_size": 2892,
-  "total_ram": 13516,
+  "bin_size": 9500,
+  "bss_start": 101557580,
+  "bss_size": 3328,
+  "total_ram": 12828,
   "entries": {
-    "bot_on_card_confirm": 101551228,
-    "bot_on_attract": 101551140,
-    "bot_on_pair_input": 101551520,
-    "g_master": 101561552
+    "bot_on_card_confirm": 101554296,
+    "bot_on_attract": 101554244,
+    "bot_on_pair_input": 101548752,
+    "g_master": 101560864
   }
 }

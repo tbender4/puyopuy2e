@@ -1,4 +1,4 @@
-"""tools/ps1_sdk/hooks.py - Shared MIPS-I R3000A hook assembler wrapper & jal/j xref checker.
+"""tools/ps1_sdk/hooks.py - Shared MIPS-I R3000A hook assembler wrapper & verified jal patcher.
 
 Wraps tools/ps1_mips.py (Asm, hi, lo) and adds strict hook-site verification for SLPS_005.30.
 100% pure Python stdlib.
@@ -19,26 +19,12 @@ lo = ps1_mips.lo
 EXE_RAM_OFF = 0x8001F800
 
 
-def enc_j(target):
-    return 0x08000000 | ((target >> 2) & 0x03FFFFFF)
-
-
 def enc_jal(target):
     return 0x0C000000 | ((target >> 2) & 0x03FFFFFF)
 
 
 def asm_bytes(a):
     return b''.join(struct.pack('<I', w) for w in a.words())
-
-
-def find_jal_callers(exe_bytes, target_addr, ram_off=EXE_RAM_OFF):
-    """Return list of KSEG0 PCs in exe_bytes containing `jal target_addr`."""
-    want = enc_jal(target_addr)
-    return [
-        ram_off + off
-        for off in range(0x800, len(exe_bytes) - 3, 4)
-        if struct.unpack_from('<I', exe_bytes, off)[0] == want
-    ]
 
 
 def verify_word_hook(exe_bytes, ram_addr, expected_word, ram_off=EXE_RAM_OFF):
